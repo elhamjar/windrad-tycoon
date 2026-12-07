@@ -107,6 +107,7 @@ local function queueJob(data: Data, rt: Runtime, index: number, price: number)
 	data.money -= price
 	rt.jobs[index] = { left = TurbineEconomy.repairTime(t.cond, t.down), active = false }
 end
+ParkLogic.queueJob = queueJob -- für den Werkstattleiter (ManagerLogic); Geld prüft der Aufrufer
 
 function ParkLogic.repair(data: Data, rt: Runtime): (boolean, string)
 	local index, price = ParkLogic.repairQuote(data, rt)
@@ -156,6 +157,59 @@ function ParkLogic.toggleContract(data: Data): (boolean, string)
 	data.money -= WindConfig.CONTRACT_COST
 	data.contract, data.contractOn = true, true
 	return true, ""
+end
+
+-- Manager einstellen (kostet MGR_COST), danach an/pausiert (Original Z. 1856).
+function ParkLogic.toggleManager(data: Data, kind: "build" | "repair"): (boolean, string)
+	if data.mgr[kind] ~= 0 then
+		data.mgr[kind] = if data.mgr[kind] == 1 then 2 else 1
+		return true, ""
+	end
+	local cost = WindConfig.MGR_COST[kind]
+	if data.money < cost then
+		return false, "Not enough money."
+	end
+	data.money -= cost
+	data.mgr[kind] = 1
+	return true, ""
+end
+
+-- Sparmodus an: Ziel = jetziger Kontostand (Manager rühren ihn nicht an); aus: Ziel verfällt.
+-- shortcut: kein frei eingebbares Ziel wie im Original, bei Bedarf Remote mit Zahl ergänzen.
+function ParkLogic.toggleSaving(data: Data): (boolean, string)
+	if data.saving.on then
+		data.saving = { on = false, target = 0 }
+	else
+		data.saving = { on = true, target = math.clamp(math.floor(data.money), 0, WindConfig.SAVING_MAX) }
+	end
+	return true, ""
+end
+
+-- Was Manager ausgeben dürfen (spendable, Original Z. 1673).
+function ParkLogic.spendable(data: Data): number
+	return data.money - (if data.saving.on then data.saving.target else 0)
+end
+
+-- Gleitender Durchschnitt der Einnahmen (für den Offline-Ertrag), in jedem Takt.
+function ParkLogic.trackAverage(data: Data, perSecond: number, dt: number)
+	data.avgEps += (perSecond - data.avgEps) * math.min(1, dt / WindConfig.AVG_TAU_S)
+end
+
+-- Offline-Ertrag beim Laden (Entscheidung 5): avgEps × min(Abwesenheit, OFFLINE_MAX_S) × OFFLINE_RATE.
+-- Ohne Verschleiß, Ereignisse und Manager. Setzt lastSeen auf jetzt, damit ein zweites Laden nichts mehr gibt.
+-- Liefert (Gutschrift, angerechnete Sekunden); (0, 0) bei neuem Spielstand oder kurzer Abwesenheit.
+function ParkLogic.offline(data: Data, now: number): (number, number)
+	local last = data.lastSeen
+	data.lastSeen = math.max(last, now)
+	local away = now - last
+	if last <= 0 or away < WindConfig.OFFLINE_MIN_S then
+		return 0, 0
+	end
+	local secs = math.min(away, WindConfig.OFFLINE_MAX_S)
+	local gain = math.floor(data.avgEps * secs * WindConfig.OFFLINE_RATE)
+	data.money += gain
+	data.earned += gain
+	return gain, secs
 end
 
 -- Für WindSchema.forSave: alle bezahlten Aufträge (wartend oder in Arbeit).

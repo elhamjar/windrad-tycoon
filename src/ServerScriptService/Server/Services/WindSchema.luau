@@ -36,12 +36,15 @@ export type Data = {
 	quests: { day: number, list: { Quest } }, -- UTC-Tag der Vergabe
 	stats: Stats,
 	ach: { [string]: boolean }, -- freigeschaltete Erfolge (nur bekannte IDs)
+	mgr: { build: number, repair: number }, -- 0 nicht eingestellt, 1 an, 2 pausiert
+	saving: { on: boolean, target: number }, -- Sparmodus: Manager geben nur money − target aus
+	avgEps: number, -- gleitender Durchschnitt der Einnahmen je s (Grundlage des Offline-Ertrags)
 	lock: Lock?,
 }
 
 local WindSchema = {}
 
-WindSchema.VERSION = 3 -- 2: ships, contract, contractOn (M2); 3: daily, quests, stats, ach (M3); ältere bekommen Standardwerte
+WindSchema.VERSION = 4 -- 2: ships, contract, contractOn (M2); 3: daily, quests, stats, ach (M3); 4: mgr, saving, avgEps (M4)
 -- Gültige IDs; die Regeln dazu stehen in GoalsLogic (prüft dort, dass beide Listen passen)
 WindSchema.QUEST_KINDS = { "build", "earn", "maint", "gull" }
 WindSchema.ACH_IDS = { "t10", "full", "e6", "e8", "gull", "week", "storm", "fleet", "max", "quest" }
@@ -87,6 +90,9 @@ function WindSchema.default(): Data
 		quests = { day = 0, list = {} },
 		stats = { repairs = 0, gulls = 0, storms = 0, quests = 0 },
 		ach = {},
+		mgr = { build = 0, repair = 0 },
+		saving = { on = false, target = 0 },
+		avgEps = 0,
 		lock = nil,
 	}
 end
@@ -144,6 +150,13 @@ function WindSchema.sanitize(raw: any): Data
 			end
 		end
 	end
+	local mgr = if type(source.mgr) == "table" then source.mgr else {}
+	for key in data.mgr do
+		data.mgr[key] = intOr(mgr[key], 2)
+	end
+	local saving = if type(source.saving) == "table" then source.saving else {}
+	data.saving = { on = saving.on == true, target = numOr(saving.target, 0, WindConfig.SAVING_MAX, 0) }
+	data.avgEps = numOr(source.avgEps, 0, MAX_MONEY, 0)
 	if type(source.turbines) == "table" then
 		local list: { Turbine } = {}
 		for _, t in ipairs(source.turbines) do

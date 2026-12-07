@@ -16,6 +16,7 @@ local TurbineEconomy = require(Shared.TurbineEconomy)
 local DataService = require(script.Parent.DataService)
 local GoalsLogic = require(script.Parent.GoalsLogic)
 local GullService = require(script.Parent.GullService)
+local ManagerLogic = require(script.Parent.ManagerLogic)
 local ParkLogic = require(script.Parent.ParkLogic)
 local PlotService = require(script.Parent.PlotService)
 local RateLimiter = require(script.Parent.RateLimiter)
@@ -31,6 +32,9 @@ type Park = {
 	income: number,
 	wind: number, -- Wind am Park im letzten Takt
 	stalled: boolean, -- Sturm hält die Schiffe im Hafen
+	mgrClock: number, -- s seit dem letzten Manager-Schritt
+	mgrLog: string, -- letzte Manager-Aktion (HUD)
+	mgrGoal: string, -- worauf der Bauleiter spart (HUD)
 }
 
 local ParkService = {}
@@ -101,6 +105,14 @@ local function publish(player: Player, park: Park)
 	setAttr(player, "Achievements", GoalsLogic.achCount(data))
 	setAttr(player, "AchTotal", GoalsLogic.ACH_TOTAL)
 	setAttr(player, "Bonus", math.round((GoalsLogic.bonus(data) - 1) * 100))
+	setAttr(player, "MgrBuild", data.mgr.build)
+	setAttr(player, "MgrRepair", data.mgr.repair)
+	setAttr(player, "MgrBuildCost", WindConfig.MGR_COST.build)
+	setAttr(player, "MgrRepairCost", WindConfig.MGR_COST.repair)
+	setAttr(player, "MgrLog", park.mgrLog)
+	setAttr(player, "MgrGoal", park.mgrGoal)
+	setAttr(player, "Saving", data.saving.on)
+	setAttr(player, "SavingTarget", math.floor(data.saving.target))
 end
 
 -- Neuer UTC-Tag (Aufgaben, Tagesbonus) und neue Erfolge, mit Meldung. Bei jedem Laden und in jedem Takt.
@@ -143,8 +155,16 @@ local function onAssigned(player: Player, plot: Model)
 		income = 0,
 		wind = WindConfig.HOME_WIND,
 		stalled = false,
+		mgrClock = math.random() / WindConfig.MGR_HZ, -- gestaffelt, damit nicht alle Parks im selben Takt planen
+		mgrLog = "",
+		mgrGoal = "",
 	}
 	parks[player] = park
+	local gain, secs = ParkLogic.offline(data, os.time())
+	if gain > 0 then
+		Remotes.event("Notify"):FireClient(player, ("Welcome back! While you were away (%dh %02dm) your park earned +%d cr (%d %%).")
+			:format(secs // 3600, secs % 3600 // 60, gain, math.round(WindConfig.OFFLINE_RATE * 100)), "success")
+	end
 	checkGoals(player, park)
 	refresh(player, park)
 end
@@ -247,6 +267,33 @@ function ParkService.init()
 		reply(player, ok, message)
 	end)
 
+	local managerLimiter = RateLimiter.new(4, 2)
+	Remotes.event("ToggleManager").OnServerEvent:Connect(function(player: Player, kind: unknown)
+		if not managerLimiter:allow(player) then
+			return
+		end
+		if kind ~= "build" and kind ~= "repair" then
+			return
+		end
+		local park = parks[player]
+		if not park then
+			return
+		end
+		reply(player, ParkLogic.toggleManager(park.data, kind))
+	end)
+
+	local savingLimiter = RateLimiter.new(4, 2)
+	Remotes.event("ToggleSaving").OnServerEvent:Connect(function(player: Player)
+		if not savingLimiter:allow(player) then
+			return
+		end
+		local park = parks[player]
+		if not park then
+			return
+		end
+		reply(player, ParkLogic.toggleSaving(park.data))
+	end)
+
 	GullService.init(function(player: Player)
 		return parks[player] ~= nil
 	end, function(player: Player)
@@ -270,6 +317,8 @@ function ParkService.init()
 			calmWind = WindConfig.HOME_WIND,
 			wind = WindConfig.HOME_WIND,
 			storm = false,
+			calm = false,
+			stormSoon = false,
 			price = 1,
 			fired = nil,
 		}
@@ -306,6 +355,20 @@ function ParkService.init()
 					end
 					local income, broken = ParkLogic.tick(park.data, park.rt, env, dt)
 					park.income, park.wind, park.stalled = income, env.wind, env.storm
+					ParkLogic.trackAverage(park.data, income, dt)
+					park.mgrClock += dt
+					if park.mgrClock >= 1 / WindConfig.MGR_HZ then
+						park.mgrClock = 0
+						local log, goal = ManagerLogic.run(park.data, park.rt, {
+							wind = env.wind,
+							price = env.price,
+							storm = env.storm,
+							calm = exposed and weather.calm,
+							stormSoon = exposed and weather.stormSoon,
+						})
+						park.mgrLog = log or park.mgrLog
+						park.mgrGoal = goal or ""
+					end
 					for _, index in broken do
 						Remotes.event("Notify"):FireClient(player, ("Turbine #%d broke down in the storm."):format(index), "error")
 					end

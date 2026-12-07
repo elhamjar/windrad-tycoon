@@ -18,6 +18,8 @@ local NAMES = {
 	"BuyShip", -- C2S: () ein weiteres Wartungsschiff
 	"ToggleContract", -- C2S: () Wartungsvertrag kaufen, danach an/pausieren
 	"ClaimQuest", -- C2S: (index) erledigte Tagesaufgabe 1..QUEST_COUNT abholen
+	"ToggleManager", -- C2S: (kind) "build" | "repair": einstellen, danach an/pausieren
+	"ToggleSaving", -- C2S: () Sparmodus an (Ziel = aktueller Kontostand) / aus
 }
 
 local Remotes = {}

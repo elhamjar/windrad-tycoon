@@ -6,12 +6,15 @@
 local Workspace = game:GetService("Workspace")
 
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local WindConfig = require(Shared.Config.WindConfig)
 local WindModel = require(Shared.WindModel)
 
 export type Weather = {
 	calmWind: number, -- Grundwind ohne Ereignisse (für Parks, die Ereignisse noch nicht treffen)
 	wind: number, -- Wind mit Ereignis
 	storm: boolean,
+	calm: boolean,
+	stormSoon: boolean, -- Sturm vorhergesagt in weniger als MGR_SOON_S (für den Werkstattleiter)
 	price: number,
 	fired: WindModel.Kind?, -- in diesem Schritt fällig gewordenes Ereignis
 }
@@ -42,7 +45,15 @@ function WeatherService.step(dt: number): Weather
 	setAttr("Forecast", forecast or "")
 	setAttr("ForecastIn", forecastIn)
 
-	return { calmWind = state.wind, wind = state.live, storm = state.event == "storm", price = price, fired = fired }
+	return {
+		calmWind = state.wind,
+		wind = state.live,
+		storm = state.event == "storm",
+		calm = state.event == "calm",
+		stormSoon = forecast == "storm" and forecastIn < WindConfig.MGR_SOON_S,
+		price = price,
+		fired = fired,
+	}
 end
 
 -- Zufall für Defekte und Sturmschäden (ein Generator je Server).

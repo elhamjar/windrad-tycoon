@@ -150,7 +150,7 @@ end
 
 -- Schema v3
 do
-	check("Schema Version 3", S.VERSION == 3)
+	check("Schema Version ≥ 3", S.VERSION >= 3)
 	local v2 = S.sanitize({ version = 2, money = 100, ships = 2 })
 	check("v2-Stand: Standardwerte für M3", v2.ships == 2 and v2.daily.day == 0 and #v2.quests.list == 0
 		and v2.stats.gulls == 0 and next(v2.ach) == nil)

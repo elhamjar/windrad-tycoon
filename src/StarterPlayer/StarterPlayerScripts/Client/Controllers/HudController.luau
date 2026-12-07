@@ -4,6 +4,7 @@
 -- Rotor/Generator/Turm/Netz, Schiff, Wartungsvertrag; scrollt, wenn der Platz fehlt). Erste-Minute-Hinweis in 3 Schritten.
 -- Zeigt nur Server-Attribute an; Preise rechnet es mit denselben Shared-Formeln nach. Safe Insets: CoreUISafeInsets.
 -- M3: Zeile Tagesserie/Erfolge und Panel „Daily tasks“ (Attribut Quests als JSON, Collect → ClaimQuest).
+-- M4: Panel „Managers“ (MgrBuild/MgrRepair 0/1/2, Kosten, Saving/SavingTarget, MgrGoal/MgrLog) → ToggleManager/ToggleSaving.
 
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
@@ -63,6 +64,15 @@ local function fmt(n: number): string
 		return ("%.1fk"):format(n / 1e3)
 	end
 	return tostring(math.floor(n))
+end
+
+-- Kürzt auf höchstens n Zeichen, ohne ein UTF-8-Zeichen zu zerschneiden
+local function clip(s: string, n: number): string
+	local len = utf8.len(s)
+	if not len or len <= n then
+		return if len then s else string.sub(s, 1, n)
+	end
+	return string.sub(s, 1, (utf8.offset(s, n) or n + 1) - 1) .. "…"
 end
 
 local function corner(parent: Instance, radius: number)
@@ -315,14 +325,60 @@ function HudController.start()
 		questRows[i] = { row = row, info = info, claim = claim }
 	end
 
-	-- Umschalter unten im Kennzahlen-Panel, mit Zähler für abholbare Aufgaben
-	local questToggle = button(stats, 0, function()
+	-- M4: Manager-Panel (gleiche Lage wie das Aufgaben-Panel, setzt layout()); Zeilen Bauleiter, Werkstatt, Sparmodus, Status
+	local managerPanel = panel(gui)
+	managerPanel.Visible = false
+	local managerScroller = scrollList(managerPanel)
+	local function managerRow(order: number, onClick: () -> ()): (TextLabel, TextButton)
+		local row = Instance.new("Frame")
+		row.LayoutOrder = order
+		row.Size = UDim2.new(1, -10, 0, TOUCH) -- Platz für den Scrollbalken
+		row.BackgroundTransparency = 1
+		row.Parent = managerScroller
+		local info = label(row, UDim2.new(1, -130, 1, 0), 16)
+		info.TextWrapped = true
+		local b = button(row, 120, onClick)
+		b.AnchorPoint = Vector2.new(1, 0)
+		b.Position = UDim2.fromScale(1, 0)
+		return info, b
+	end
+	local buildInfo, buildBtn = managerRow(1, function()
+		Remotes.event("ToggleManager"):FireServer("build")
+	end)
+	local repairMgrInfo, repairMgrBtn = managerRow(2, function()
+		Remotes.event("ToggleManager"):FireServer("repair")
+	end)
+	local savingInfo, savingBtn = managerRow(3, function()
+		Remotes.event("ToggleSaving"):FireServer()
+	end)
+	local managerStatus = label(managerScroller, UDim2.new(1, -10, 0, 0), 15)
+	managerStatus.LayoutOrder = 4
+	managerStatus.AutomaticSize = Enum.AutomaticSize.Y
+	managerStatus.TextWrapped = true
+	managerStatus.TextColor3 = Color3.fromRGB(190, 200, 225)
+
+	-- Umschalter unten im Kennzahlen-Panel nebeneinander: Aufgaben (mit Zähler für abholbare) und Manager
+	local toggleRow = Instance.new("Frame")
+	toggleRow.Size = UDim2.new(1, 0, 0, TOUCH_COMPACT)
+	toggleRow.BackgroundTransparency = 1
+	toggleRow.LayoutOrder = 10
+	toggleRow.Parent = stats
+	local questToggle = button(toggleRow, 0, function()
 		questPanel.Visible = not questPanel.Visible
 		upgradesPanel.Visible = false
+		managerPanel.Visible = false
 	end)
-	questToggle.Size = UDim2.new(1, 0, 0, TOUCH_COMPACT)
-	questToggle.LayoutOrder = 10
+	questToggle.Size = UDim2.new(0.5, -4, 1, 0)
 	questToggle.Text = "Daily tasks"
+	local managerToggle = button(toggleRow, 0, function()
+		managerPanel.Visible = not managerPanel.Visible
+		upgradesPanel.Visible = false
+		questPanel.Visible = false
+	end)
+	managerToggle.Size = UDim2.new(0.5, -4, 1, 0)
+	managerToggle.AnchorPoint = Vector2.new(1, 0)
+	managerToggle.Position = UDim2.fromScale(1, 0)
+	managerToggle.Text = "Managers"
 	local badge = label(questToggle, UDim2.fromOffset(26, 26), 16)
 	badge.AnchorPoint = Vector2.new(1, 0)
 	badge.Position = UDim2.new(1, -6, 0, 6)
@@ -354,6 +410,7 @@ function HudController.start()
 	local upgrades = button(barFrame, 120, function()
 		upgradesPanel.Visible = not upgradesPanel.Visible
 		questPanel.Visible = false
+		managerPanel.Visible = false
 	end)
 	upgrades.Text = "Upgrades"
 	for i, b in { buyOne, buyTen, repair, upgrades } do
@@ -402,19 +459,21 @@ function HudController.start()
 		-- sonst darunter in voller Breite bis knapp über die 2×2-Leiste (hochkant)
 		local statsRight = 12 + stats.AbsoluteSize.X + 8
 		local besideW = width - statsRight - (if compact then barW + 16 else 8)
+		-- Das Manager-Panel nutzt denselben Platz (3 Zeilen + Statuszeile)
 		local questH = 3 * (TOUCH + 8) + 8
+		local managerH = questH + 70
+		local x, top, bottom, panelW2
 		if besideW >= 300 then
-			local top = hintTop + 48
-			local bottom = if compact then height - 12 else height - TOUCH - 40
-			questPanel.AnchorPoint = Vector2.new(0, 0)
-			questPanel.Position = UDim2.fromOffset(statsRight, top)
-			questPanel.Size = UDim2.fromOffset(math.min(420, besideW), math.max(TOUCH + 16, math.min(questH, bottom - top)))
+			x, top, panelW2 = statsRight, hintTop + 48, math.min(420, besideW)
+			bottom = if compact then height - 12 else height - TOUCH - 40
 		else
-			local top = 12 + stats.AbsoluteSize.Y + 8
-			local bottom = if compact then height - JUMP_CLEARANCE - barH - 8 else height - TOUCH - 40
-			questPanel.AnchorPoint = Vector2.new(0, 0)
-			questPanel.Position = UDim2.fromOffset(8, top)
-			questPanel.Size = UDim2.fromOffset(math.min(420, width - 16), math.max(TOUCH + 16, math.min(questH, bottom - top)))
+			x, top, panelW2 = 8, 12 + stats.AbsoluteSize.Y + 8, math.min(420, width - 16)
+			bottom = if compact then height - JUMP_CLEARANCE - barH - 8 else height - TOUCH - 40
+		end
+		for p, h in { [questPanel] = questH, [managerPanel] = managerH } do
+			p.AnchorPoint = Vector2.new(0, 0)
+			p.Position = UDim2.fromOffset(x, top)
+			p.Size = UDim2.fromOffset(panelW2, math.max(TOUCH + 16, math.min(h, bottom - top)))
 		end
 	end
 	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout)
@@ -559,6 +618,43 @@ function HudController.start()
 		noQuests.Visible = #quests == 0
 		badge.Text = tostring(ready)
 		badge.Visible = ready > 0
+
+		-- Manager: 0 = nicht eingestellt, 1 = aktiv, 2 = pausiert; fehlende Kosten → Einstellen gesperrt
+		local function managerButton(btn: TextButton, state: number, costName: string)
+			local costAttr = player:GetAttribute(costName)
+			local cost = if type(costAttr) == "number" then costAttr else nil
+			if state == 1 then
+				btn.Text = "Pause"
+			elseif state == 2 then
+				btn.Text = "Resume"
+			else
+				btn.Text = if cost then "Hire\n" .. fmt(cost) .. " cr" else "Hire"
+			end
+			setEnabled(btn, loaded and (state ~= 0 or (cost ~= nil and cash >= cost)))
+		end
+		local function stateText(state: number): string
+			return if state == 1 then "  ON" elseif state == 2 then "  PAUSED" else ""
+		end
+		local buildState, repairState = math.floor(num("MgrBuild")), math.floor(num("MgrRepair"))
+		buildInfo.Text = "Site manager" .. stateText(buildState) .. "\nauto-buys turbines, upgrades, grid, ships"
+		managerButton(buildBtn, buildState, "MgrBuildCost")
+		repairMgrInfo.Text = "Workshop manager" .. stateText(repairState) .. "\nauto-repairs at good moments"
+		managerButton(repairMgrBtn, repairState, "MgrRepairCost")
+		local saving = player:GetAttribute("Saving") == true
+		savingInfo.Text = if saving then ("Savings mode: on — keeps %s cr"):format(fmt(num("SavingTarget")))
+			else "Savings mode: off — managers may spend everything"
+		savingBtn.Text = if saving then "Turn off" else "Turn on"
+		setEnabled(savingBtn, loaded)
+		local goal, log = player:GetAttribute("MgrGoal"), player:GetAttribute("MgrLog")
+		local lines = {}
+		if type(goal) == "string" and goal ~= "" then
+			table.insert(lines, "Saving up for: " .. clip(goal, 80))
+		end
+		if type(log) == "string" and log ~= "" then
+			table.insert(lines, "Last: " .. clip(log, 120))
+		end
+		managerStatus.Text = table.concat(lines, "\n")
+		managerStatus.Visible = #lines > 0
 	end
 
 	player.AttributeChanged:Connect(render)

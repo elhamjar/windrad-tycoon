@@ -100,6 +100,23 @@ WindConfig.GULL_MIN = 500 -- Fang: max(GULL_MIN, typisch · GULL_S)
 WindConfig.GULL_S = 60
 WindConfig.GULL_REACH = 20 -- studs, ProximityPrompt-Reichweite (Server prüft mit Toleranz)
 
+-- M4: Manager (Original Z. 823–835, 1673–1716, 1767–1817). Zustand 0 = nicht eingestellt, 1 = an, 2 = pausiert.
+WindConfig.MGR_COST = { build = 50000, repair = 60000 } -- Bauleiter, Werkstattleiter
+WindConfig.MGR_HZ = 1 -- Manager entscheiden einmal je s (nicht in jedem Takt)
+WindConfig.MGR_RESERVE = 2 -- Bauleiter kauft nur, wenn Ausgebbares ≥ 2 × Preis (50 % Reserve)
+WindConfig.MGR_SHIP_LOAD = 12 -- Bauleiter kauft ein Schiff ab mehr als 12 Turbinen je Schiff
+WindConfig.MGR_SOON_S = 90 -- Werkstatt stellt nichts ein, wenn ein Sturm in weniger als 90 s kommt
+WindConfig.MGR_CHEAP_PRICE = 0.8 -- „billiger Strom“: Wartung auch unter 75 % Zustand
+WindConfig.MGR_NEEDED = 50 -- unter diesem Zustand (oder defekt) ist Wartung nötig, auch im Sparmodus
+WindConfig.MGR_OPTIONAL = 75 -- bei gutem Zeitpunkt Wartung schon unter diesem Zustand
+WindConfig.SAVING_MAX = 1e15
+
+-- M4: Offline-Ertrag als Formel (Entscheidung 5): gemessener Durchschnitt × min(Abwesenheit, 8 h) × 50 %
+WindConfig.OFFLINE_MAX_S = 8 * 3600
+WindConfig.OFFLINE_RATE = 0.5
+WindConfig.OFFLINE_MIN_S = 60 -- kürzere Abwesenheit zählt nicht
+WindConfig.AVG_TAU_S = 600 -- gleitender Durchschnitt der Einnahmen (Zeitkonstante, ein Spieltag)
+
 -- M1: Server-Takt und Welt (keine Balancing-Werte des Originals)
 WindConfig.TICK_HZ = 4 -- Ertrag, Verschleiß, Reparatur, Wind
 WindConfig.PLOT_COUNT = 8 -- = Max Players

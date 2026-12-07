@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Offline-Logiktests (ohne Roblox). Benötigt die Luau-CLI im PATH oder LUAU=/pfad/zu/luau.
+set -euo pipefail
+cd "$(dirname "$0")"
+LUAU="${LUAU:-luau}"
+SRC=../src
+
+# Modul als Lader-Funktion einbetten: require-Zeilen lesen aus __mods, export type -> type.
+wrap() {
+	echo "__loaders.$1 = function()"
+	sed -e 's/^export type/type/' \
+		-e '/^--!strict/d' \
+		-e '/^local Shared = game/d' \
+		-e 's/^local \([A-Za-z]*\) = require(.*)$/local \1 = __mods.\1/' "$2"
+	echo "end"
+}
+
+echo "== M0: PowerCurve, TurbineEconomy, WindModel, WindSchema =="
+{
+	cat _prelude.luau
+	wrap WindConfig $SRC/ReplicatedStorage/Shared/Config/WindConfig.luau
+	wrap PowerCurve $SRC/ReplicatedStorage/Shared/PowerCurve.luau
+	wrap TurbineEconomy $SRC/ReplicatedStorage/Shared/TurbineEconomy.luau
+	wrap WindModel $SRC/ReplicatedStorage/Shared/WindModel.luau
+	wrap WindSchema $SRC/ServerScriptService/Server/Services/WindSchema.luau
+	cat _cases.luau
+} > _m0_run.luau
+"$LUAU" _m0_run.luau
+rm -f _m0_run.luau

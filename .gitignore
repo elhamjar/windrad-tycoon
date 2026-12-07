@@ -1,0 +1,8 @@
+sourcemap.json
+*.rbxl
+*.rbxlx
+*.rbxl.lock
+*.rbxlx.lock
+Backups/
+docs/Backups/
+tests/_*_run.luau

@@ -1,0 +1,38 @@
+--!strict
+-- PowerCurve: Leistungskurve, Nabenwind, Parkeffekt, Wirkungsgrad. Reine Logik (Original Z. 1001–1003, 1009, 1179–1180).
+
+local WindConfig = require(script.Parent.Config.WindConfig)
+
+local PowerCurve = {}
+
+-- 0 unter Cut-in und ab Cut-out, 1 ab Nennwind, dazwischen (v³ − cutIn³)/(rated³ − cutIn³).
+function PowerCurve.powerFactor(v: number, rated: number?, cutIn: number?, cutOut: number?): number
+	local r = rated or WindConfig.ROTOR_RATED[1]
+	local lo = cutIn or WindConfig.CUT_IN
+	local hi = cutOut or WindConfig.CUT_OUT
+	if v < lo or v >= hi then
+		return 0
+	elseif v >= r then
+		return 1
+	end
+	return (v ^ 3 - lo ^ 3) / (r ^ 3 - lo ^ 3)
+end
+
+function PowerCurve.hubWind(wind: number, towerLvl: number): number
+	return wind * (1 + WindConfig.TOWER_WIND_PER_LVL * towerLvl)
+end
+
+-- Parkeffekt: Turbinen nehmen sich gegenseitig Wind (Anteil Verlust bei n Turbinen).
+function PowerCurve.wakeLoss(n: number): number
+	return math.min(WindConfig.WAKE_MAX, math.max(0, n - WindConfig.WAKE_FREE) * WindConfig.WAKE_PER_TURBINE)
+end
+
+-- Abgenutzt = weniger Leistung; defekt oder in Reparatur = steht (Aufrufer übergibt down = true).
+function PowerCurve.efficiency(cond: number, down: boolean): number
+	if down then
+		return 0
+	end
+	return WindConfig.EFF_BASE + (1 - WindConfig.EFF_BASE) * cond / 100
+end
+
+return PowerCurve

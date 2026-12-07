@@ -22,6 +22,7 @@ local P = __mods.PowerCurve
 local E = __mods.TurbineEconomy
 local S = __mods.WindSchema
 local L = __loaders.PlotLayout()
+__mods.GoalsLogic = __loaders.GoalsLogic()
 local K = __loaders.ParkLogic()
 local function env(wind)
 	return { wind = wind, price = 1, storm = false }

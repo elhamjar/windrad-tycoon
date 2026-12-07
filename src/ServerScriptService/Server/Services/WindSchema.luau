@@ -13,6 +13,11 @@ export type Turbine = { cond: number, down: boolean }
 
 export type Lock = { jobId: string, time: number }
 
+-- Tagesaufgabe: Fortschritt = Zähler jetzt − base (Original Z. 1632)
+export type Quest = { kind: string, base: number, need: number, reward: number, claimed: boolean }
+
+export type Stats = { repairs: number, gulls: number, storms: number, quests: number }
+
 export type Data = {
 	version: number,
 	money: number,
@@ -27,15 +32,24 @@ export type Data = {
 	ships: number, -- Wartungsschiffe 1..MAX_SHIPS
 	contract: boolean, -- Wartungsvertrag gekauft
 	contractOn: boolean, -- … und nicht pausiert
+	daily: { day: number, streak: number }, -- UTC-Tag des letzten Tagesbonus, Serie
+	quests: { day: number, list: { Quest } }, -- UTC-Tag der Vergabe
+	stats: Stats,
+	ach: { [string]: boolean }, -- freigeschaltete Erfolge (nur bekannte IDs)
 	lock: Lock?,
 }
 
 local WindSchema = {}
 
-WindSchema.VERSION = 2 -- 2: ships, contract, contractOn (M2); v1-Stände bekommen die Standardwerte
+WindSchema.VERSION = 3 -- 2: ships, contract, contractOn (M2); 3: daily, quests, stats, ach (M3); ältere bekommen Standardwerte
+-- Gültige IDs; die Regeln dazu stehen in GoalsLogic (prüft dort, dass beide Listen passen)
+WindSchema.QUEST_KINDS = { "build", "earn", "maint", "gull" }
+WindSchema.ACH_IDS = { "t10", "full", "e6", "e8", "gull", "week", "storm", "fleet", "max", "quest" }
 WindSchema.LOCK_TIMEOUT = 300 -- Sekunden ohne Autosave, nach denen ein fremder Lock als verwaist gilt
 local MAX_MONEY = 1e15
 local MAX_TIME = 2 ^ 40
+local MAX_DAY = 1e7 -- UTC-Tage seit 1970
+local MAX_COUNT = 1e9
 
 local function numOr(value: any, min: number, max: number, fallback: number): number
 	if type(value) ~= "number" or value ~= value or value == math.huge or value == -math.huge then
@@ -69,6 +83,10 @@ function WindSchema.default(): Data
 		ships = 1,
 		contract = false,
 		contractOn = false,
+		daily = { day = 0, streak = 0 },
+		quests = { day = 0, list = {} },
+		stats = { repairs = 0, gulls = 0, storms = 0, quests = 0 },
+		ach = {},
 		lock = nil,
 	}
 end
@@ -95,6 +113,37 @@ function WindSchema.sanitize(raw: any): Data
 	data.ships = math.max(1, intOr(source.ships, WindConfig.MAX_SHIPS))
 	data.contract = source.contract == true
 	data.contractOn = data.contract and source.contractOn == true
+	local daily = if type(source.daily) == "table" then source.daily else {}
+	data.daily = { day = intOr(daily.day, MAX_DAY), streak = intOr(daily.streak, MAX_COUNT) }
+	local quests = if type(source.quests) == "table" then source.quests else {}
+	data.quests.day = intOr(quests.day, MAX_DAY)
+	if type(quests.list) == "table" then
+		for _, q in ipairs(quests.list) do
+			if #data.quests.list >= WindConfig.QUEST_COUNT then
+				break
+			end
+			if type(q) == "table" and table.find(WindSchema.QUEST_KINDS, q.kind) then
+				table.insert(data.quests.list, {
+					kind = q.kind,
+					base = numOr(q.base, 0, MAX_MONEY, 0),
+					need = math.max(1, intOr(q.need, MAX_MONEY)),
+					reward = numOr(q.reward, 0, MAX_MONEY, 0),
+					claimed = q.claimed == true,
+				})
+			end
+		end
+	end
+	local stats = if type(source.stats) == "table" then source.stats else {}
+	for key in data.stats do
+		data.stats[key] = intOr(stats[key], MAX_COUNT)
+	end
+	if type(source.ach) == "table" then
+		for _, id in WindSchema.ACH_IDS do
+			if source.ach[id] == true then
+				data.ach[id] = true
+			end
+		end
+	end
 	if type(source.turbines) == "table" then
 		local list: { Turbine } = {}
 		for _, t in ipairs(source.turbines) do

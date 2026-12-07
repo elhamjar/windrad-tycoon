@@ -17,6 +17,7 @@ local NAMES = {
 	"BuyUpgrade", -- C2S: (kind) "rotor" | "gen" | "tower" | "cable"
 	"BuyShip", -- C2S: () ein weiteres Wartungsschiff
 	"ToggleContract", -- C2S: () Wartungsvertrag kaufen, danach an/pausieren
+	"ClaimQuest", -- C2S: (index) erledigte Tagesaufgabe 1..QUEST_COUNT abholen
 }
 
 local Remotes = {}

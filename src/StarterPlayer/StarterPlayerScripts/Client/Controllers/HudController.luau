@@ -3,7 +3,9 @@
 -- Schiffe, Turbinenzahl; Kaufleiste unten (Touch-Ziele ≥ 56 px): Buy, Buy ×10, Repair, Upgrades (Panel mit
 -- Rotor/Generator/Turm/Netz, Schiff, Wartungsvertrag; scrollt, wenn der Platz fehlt). Erste-Minute-Hinweis in 3 Schritten.
 -- Zeigt nur Server-Attribute an; Preise rechnet es mit denselben Shared-Formeln nach. Safe Insets: CoreUISafeInsets.
+-- M3: Zeile Tagesserie/Erfolge und Panel „Daily tasks“ (Attribut Quests als JSON, Collect → ClaimQuest).
 
+local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
@@ -126,6 +128,64 @@ local function setEnabled(b: TextButton, enabled: boolean)
 	b.TextColor3 = if enabled then DARK_TEXT else TEXT
 end
 
+-- Senkrechte Liste, die scrollt, wenn das Panel zu niedrig ist
+local function scrollList(parent: Instance): ScrollingFrame
+	local s = Instance.new("ScrollingFrame")
+	s.Size = UDim2.fromScale(1, 1)
+	s.BackgroundTransparency = 1
+	s.BorderSizePixel = 0
+	s.ScrollBarThickness = 6
+	s.ScrollingDirection = Enum.ScrollingDirection.Y
+	s.CanvasSize = UDim2.new()
+	s.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	s.Parent = parent
+	list(s, false)
+	return s
+end
+
+type Quest = { kind: string, prog: number, need: number, reward: number, claimed: boolean }
+
+-- Attribut Quests (JSON vom Server); leer oder kaputt → keine Zeilen
+local function readQuests(): { Quest }
+	local out: { Quest } = {}
+	local raw = player:GetAttribute("Quests")
+	if type(raw) ~= "string" or raw == "" then
+		return out
+	end
+	local ok, data = pcall(HttpService.JSONDecode, HttpService, raw)
+	if not ok or type(data) ~= "table" then
+		return out
+	end
+	for i = 1, 3 do
+		local q = data[i]
+		if type(q) ~= "table" or type(q.kind) ~= "string" then
+			break
+		end
+		table.insert(out, {
+			kind = q.kind,
+			prog = tonumber(q.prog) or 0,
+			need = tonumber(q.need) or 0,
+			reward = tonumber(q.reward) or 0,
+			claimed = q.claimed == true,
+		})
+	end
+	return out
+end
+
+local function questText(q: Quest): string
+	local need = math.floor(q.need)
+	if q.kind == "build" then
+		return ("Build %d turbines"):format(need)
+	elseif q.kind == "earn" then
+		return ("Earn %s cr from power"):format(fmt(q.need))
+	elseif q.kind == "maint" then
+		return ("Complete %d maintenance jobs"):format(need)
+	elseif q.kind == "gull" then
+		return "Catch a golden gull"
+	end
+	return q.kind
+end
+
 function HudController.start()
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "Hud"
@@ -171,6 +231,11 @@ function HudController.start()
 	guest.TextColor3 = Color3.fromRGB(255, 120, 110)
 	guest.Text = "Not saving (guest mode)"
 	guest.LayoutOrder = 8
+	local streak = label(stats, UDim2.new(1, 0, 0, 0), 16)
+	streak.LayoutOrder = 9
+	streak.AutomaticSize = Enum.AutomaticSize.Y
+	streak.TextWrapped = true
+	streak.TextColor3 = Color3.fromRGB(255, 215, 90)
 
 	-- Hinweis und Meldungen oben Mitte
 	local hint = label(gui, UDim2.fromOffset(460, 40), 20)
@@ -188,20 +253,13 @@ function HudController.start()
 	toast.BackgroundColor3 = Color3.fromRGB(150, 40, 40)
 	toast.Visible = false
 	corner(toast, 10)
+	-- Hinweis und Meldung liegen über dem Aufgaben-Panel, falls es sie auf schmalen Bildschirmen überdeckt
+	hint.ZIndex, toast.ZIndex = 3, 3
 
 	-- Upgrades-Panel (Lage, Breite und Höhe setzt layout()); die Zeilen scrollen, wenn der Bildschirm zu niedrig ist
 	local upgradesPanel = panel(gui)
 	upgradesPanel.Visible = false
-	local scroller = Instance.new("ScrollingFrame")
-	scroller.Size = UDim2.fromScale(1, 1)
-	scroller.BackgroundTransparency = 1
-	scroller.BorderSizePixel = 0
-	scroller.ScrollBarThickness = 6
-	scroller.ScrollingDirection = Enum.ScrollingDirection.Y
-	scroller.CanvasSize = UDim2.new()
-	scroller.AutomaticCanvasSize = Enum.AutomaticSize.Y
-	scroller.Parent = upgradesPanel
-	list(scroller, false)
+	local scroller = scrollList(upgradesPanel)
 	local rowCount = 0
 	local function addRow(onClick: () -> ()): (TextLabel, TextButton)
 		rowCount += 1
@@ -231,6 +289,49 @@ function HudController.start()
 		Remotes.event("ToggleContract"):FireServer()
 	end)
 
+	-- Aufgaben-Panel (Lage setzt layout()); höchstens 3 Zeilen, scrollt bei wenig Platz
+	local questPanel = panel(gui)
+	questPanel.Visible = false
+	local questScroller = scrollList(questPanel)
+	local noQuests = label(questScroller, UDim2.new(1, -10, 0, 30), 18)
+	noQuests.Text = "No daily tasks right now"
+	local claimable = { false, false, false }
+	local questRows: { { row: Frame, info: TextLabel, claim: TextButton } } = {}
+	for i = 1, 3 do
+		local row = Instance.new("Frame")
+		row.LayoutOrder = i
+		row.Size = UDim2.new(1, -10, 0, TOUCH) -- Platz für den Scrollbalken
+		row.BackgroundTransparency = 1
+		row.Parent = questScroller
+		local info = label(row, UDim2.new(1, -130, 1, 0), 16)
+		info.TextWrapped = true
+		local claim = button(row, 120, function()
+			if claimable[i] then
+				Remotes.event("ClaimQuest"):FireServer(i)
+			end
+		end)
+		claim.AnchorPoint = Vector2.new(1, 0)
+		claim.Position = UDim2.fromScale(1, 0)
+		questRows[i] = { row = row, info = info, claim = claim }
+	end
+
+	-- Umschalter unten im Kennzahlen-Panel, mit Zähler für abholbare Aufgaben
+	local questToggle = button(stats, 0, function()
+		questPanel.Visible = not questPanel.Visible
+		upgradesPanel.Visible = false
+	end)
+	questToggle.Size = UDim2.new(1, 0, 0, TOUCH_COMPACT)
+	questToggle.LayoutOrder = 10
+	questToggle.Text = "Daily tasks"
+	local badge = label(questToggle, UDim2.fromOffset(26, 26), 16)
+	badge.AnchorPoint = Vector2.new(1, 0)
+	badge.Position = UDim2.new(1, -6, 0, 6)
+	badge.TextXAlignment = Enum.TextXAlignment.Center
+	badge.BackgroundColor3 = Color3.fromRGB(220, 50, 60)
+	badge.BackgroundTransparency = 0
+	badge.Visible = false
+	corner(badge, 13)
+
 	-- Kaufleiste: breit = eine Reihe unten Mitte; Touch oder schmal = 2×2 rechts über dem Sprungknopf,
 	-- damit links unten der Daumenstick frei bleibt.
 	local barFrame = Instance.new("Frame")
@@ -252,6 +353,7 @@ function HudController.start()
 	end)
 	local upgrades = button(barFrame, 120, function()
 		upgradesPanel.Visible = not upgradesPanel.Visible
+		questPanel.Visible = false
 	end)
 	upgrades.Text = "Upgrades"
 	for i, b in { buyOne, buyTen, repair, upgrades } do
@@ -295,6 +397,25 @@ function HudController.start()
 		hint.Position = UDim2.new(0.5, 0, 0, hintTop)
 		toast.Size = UDim2.fromOffset(math.min(360, width - 16), 32)
 		toast.Position = UDim2.new(0.5, 0, 0, hintTop + 48)
+
+		-- Aufgaben-Panel: rechts neben den Kennzahlen, wenn Platz ist (nie über der Kaufleiste),
+		-- sonst darunter in voller Breite bis knapp über die 2×2-Leiste (hochkant)
+		local statsRight = 12 + stats.AbsoluteSize.X + 8
+		local besideW = width - statsRight - (if compact then barW + 16 else 8)
+		local questH = 3 * (TOUCH + 8) + 8
+		if besideW >= 300 then
+			local top = hintTop + 48
+			local bottom = if compact then height - 12 else height - TOUCH - 40
+			questPanel.AnchorPoint = Vector2.new(0, 0)
+			questPanel.Position = UDim2.fromOffset(statsRight, top)
+			questPanel.Size = UDim2.fromOffset(math.min(420, besideW), math.max(TOUCH + 16, math.min(questH, bottom - top)))
+		else
+			local top = 12 + stats.AbsoluteSize.Y + 8
+			local bottom = if compact then height - JUMP_CLEARANCE - barH - 8 else height - TOUCH - 40
+			questPanel.AnchorPoint = Vector2.new(0, 0)
+			questPanel.Position = UDim2.fromOffset(8, top)
+			questPanel.Size = UDim2.fromOffset(math.min(420, width - 16), math.max(TOUCH + 16, math.min(questH, bottom - top)))
+		end
 	end
 	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout)
 	stats:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout) -- Wetter-/Schiffszeile ändern die Höhe
@@ -412,6 +533,32 @@ function HudController.start()
 			elseif contract == "paused" then "Resume"
 			else "Contract\n" .. fmt(WindConfig.CONTRACT_COST)
 		setEnabled(contractBuy, loaded and (active or cash >= WindConfig.CONTRACT_COST))
+
+		streak.Text = ("Day streak: %d · Achievements %d/%d (+%d %% income)"):format(math.floor(num("Streak")),
+			math.floor(num("Achievements")), math.floor(num("AchTotal")), math.floor(num("Bonus")))
+
+		local quests = readQuests()
+		local ready = 0
+		for i, row in questRows do
+			local q = quests[i]
+			row.row.Visible = q ~= nil
+			claimable[i] = false
+			if q then
+				local done = q.prog >= q.need
+				local progress = if q.kind == "earn" then ("%s/%s cr"):format(fmt(q.prog), fmt(q.need))
+					else ("%d/%d"):format(math.floor(q.prog), math.floor(q.need))
+				row.info.Text = ("%s\n%s · reward %s cr"):format(questText(q), progress, fmt(q.reward))
+				claimable[i] = loaded and done and not q.claimed
+				row.claim.Text = if q.claimed then "Done ✓" else "Collect"
+				setEnabled(row.claim, claimable[i])
+				if claimable[i] then
+					ready += 1
+				end
+			end
+		end
+		noQuests.Visible = #quests == 0
+		badge.Text = tostring(ready)
+		badge.Visible = ready > 0
 	end
 
 	player.AttributeChanged:Connect(render)

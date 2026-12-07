@@ -5,6 +5,8 @@
 -- * Darstellung: Turbinen-Modelle im Plot, Spieler-Attribute fürs HUD
 -- Aktionen gehen erst, wenn der Spielstand geladen ist (Park existiert erst dann).
 
+local HttpService = game:GetService("HttpService") -- nur JSONEncode, braucht kein HttpEnabled
+
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local WindConfig = require(Shared.Config.WindConfig)
 local PlotLayout = require(Shared.PlotLayout)
@@ -12,6 +14,8 @@ local Remotes = require(Shared.Remotes)
 local TurbineEconomy = require(Shared.TurbineEconomy)
 
 local DataService = require(script.Parent.DataService)
+local GoalsLogic = require(script.Parent.GoalsLogic)
+local GullService = require(script.Parent.GullService)
 local ParkLogic = require(script.Parent.ParkLogic)
 local PlotService = require(script.Parent.PlotService)
 local RateLimiter = require(script.Parent.RateLimiter)
@@ -92,6 +96,24 @@ local function publish(player: Player, park: Park)
 	setAttr(player, "Tutorial", data.tutorial)
 	setAttr(player, "RepairLeft", math.ceil(soonest))
 	setAttr(player, "RepairCost", if repairIndex then repairCost else -1)
+	setAttr(player, "Quests", HttpService:JSONEncode(GoalsLogic.questView(data)))
+	setAttr(player, "Streak", data.daily.streak)
+	setAttr(player, "Achievements", GoalsLogic.achCount(data))
+	setAttr(player, "AchTotal", GoalsLogic.ACH_TOTAL)
+	setAttr(player, "Bonus", math.round((GoalsLogic.bonus(data) - 1) * 100))
+end
+
+-- Neuer UTC-Tag (Aufgaben, Tagesbonus) und neue Erfolge, mit Meldung. Bei jedem Laden und in jedem Takt.
+local function checkGoals(player: Player, park: Park)
+	local gift = GoalsLogic.daily(park.data, os.time(), WeatherService.rng())
+	if gift then
+		Remotes.event("Notify"):FireClient(player,
+			("Daily bonus (day %d in a row): +%d cr"):format(park.data.daily.streak, gift), "success")
+	end
+	for _, name in GoalsLogic.checkAch(park.data) do
+		Remotes.event("Notify"):FireClient(player,
+			("Achievement unlocked: %s (+%d %% income)"):format(name, math.round(WindConfig.ACH_BONUS * 100)), "success")
+	end
 end
 
 local function refresh(player: Player, park: Park)
@@ -123,6 +145,7 @@ local function onAssigned(player: Player, plot: Model)
 		stalled = false,
 	}
 	parks[player] = park
+	checkGoals(player, park)
 	refresh(player, park)
 end
 
@@ -205,6 +228,36 @@ function ParkService.init()
 		reply(player, ParkLogic.toggleContract(park.data))
 	end)
 
+	local questLimiter = RateLimiter.new(4, 2)
+	Remotes.event("ClaimQuest").OnServerEvent:Connect(function(player: Player, index: unknown)
+		if not questLimiter:allow(player) then
+			return
+		end
+		if type(index) ~= "number" or index ~= math.floor(index) or index < 1 or index > WindConfig.QUEST_COUNT then
+			return
+		end
+		local park = parks[player]
+		if not park then
+			return
+		end
+		local ok, message, reward = GoalsLogic.claimQuest(park.data, index)
+		if ok then
+			Remotes.event("Notify"):FireClient(player, ("Daily task completed: +%d cr"):format(reward), "success")
+		end
+		reply(player, ok, message)
+	end)
+
+	GullService.init(function(player: Player)
+		return parks[player] ~= nil
+	end, function(player: Player)
+		local park = parks[player]
+		if park then
+			local reward = GoalsLogic.catchGull(park.data)
+			Remotes.event("Notify"):FireClient(player, ("Golden gull caught: +%d cr"):format(reward), "success")
+			refresh(player, park)
+		end
+	end)
+
 	local EVENT_TEXT = {
 		storm = "Storm! Turbines shut down above 25 m/s, wear is high and ships stay in port.",
 		calm = "Calm: hardly any wind, the rotors stand still.",
@@ -256,6 +309,7 @@ function ParkService.init()
 					for _, index in broken do
 						Remotes.event("Notify"):FireClient(player, ("Turbine #%d broke down in the storm."):format(index), "error")
 					end
+					checkGoals(player, park)
 					refresh(player, park)
 				end)
 				if not ok then

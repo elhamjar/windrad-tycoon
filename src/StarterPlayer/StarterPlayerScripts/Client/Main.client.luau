@@ -4,6 +4,8 @@
 local Controllers = script.Parent:WaitForChild("Controllers")
 local HudController = require(Controllers.HudController)
 local RotorController = require(Controllers.RotorController)
+local GullController = require(Controllers.GullController)
 
 HudController.start()
 RotorController.start()
+GullController.start()

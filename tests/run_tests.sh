@@ -6,7 +6,7 @@ cd "$(dirname "$0")"
 LUAU="${LUAU:-luau}"
 SRC=../src
 status=0
-trap 'rm -f _m0_run.luau _m1_run.luau _m2_run.luau' EXIT
+trap 'rm -f _m0_run.luau _m1_run.luau _m2_run.luau _m3_run.luau' EXIT
 
 # Modul als Lader-Funktion einbetten: require-Zeilen lesen aus __mods, export type -> type.
 wrap() {
@@ -38,6 +38,7 @@ echo "== M1: PlotLayout, ParkLogic =="
 	wrap TurbineEconomy $SRC/ReplicatedStorage/Shared/TurbineEconomy.luau
 	wrap PlotLayout $SRC/ReplicatedStorage/Shared/PlotLayout.luau
 	wrap WindSchema $SRC/ServerScriptService/Server/Services/WindSchema.luau
+	wrap GoalsLogic $SRC/ServerScriptService/Server/Services/GoalsLogic.luau
 	wrap ParkLogic $SRC/ServerScriptService/Server/Services/ParkLogic.luau
 	cat _m1_cases.luau
 } > _m1_run.luau
@@ -51,10 +52,24 @@ echo "== M2: Tagespreis, Ereignisse, Schiffe, Sturm, Vertrag =="
 	wrap TurbineEconomy $SRC/ReplicatedStorage/Shared/TurbineEconomy.luau
 	wrap WindModel $SRC/ReplicatedStorage/Shared/WindModel.luau
 	wrap WindSchema $SRC/ServerScriptService/Server/Services/WindSchema.luau
+	wrap GoalsLogic $SRC/ServerScriptService/Server/Services/GoalsLogic.luau
 	wrap ParkLogic $SRC/ServerScriptService/Server/Services/ParkLogic.luau
 	cat _m2_cases.luau
 } > _m2_run.luau
 "$LUAU" _m2_run.luau || status=1
+
+echo "== M3: Tagesbonus, Tagesaufgaben, Erfolge, Goldmöwe =="
+{
+	cat _prelude.luau
+	wrap WindConfig $SRC/ReplicatedStorage/Shared/Config/WindConfig.luau
+	wrap PowerCurve $SRC/ReplicatedStorage/Shared/PowerCurve.luau
+	wrap TurbineEconomy $SRC/ReplicatedStorage/Shared/TurbineEconomy.luau
+	wrap WindSchema $SRC/ServerScriptService/Server/Services/WindSchema.luau
+	wrap GoalsLogic $SRC/ServerScriptService/Server/Services/GoalsLogic.luau
+	wrap ParkLogic $SRC/ServerScriptService/Server/Services/ParkLogic.luau
+	cat _m3_cases.luau
+} > _m3_run.luau
+"$LUAU" _m3_run.luau || status=1
 
 [ "$status" -eq 0 ] && echo "== ALL SUITES PASS ==" || echo "== SOME SUITES FAILED =="
 exit "$status"

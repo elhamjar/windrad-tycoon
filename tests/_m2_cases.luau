@@ -31,6 +31,7 @@ __mods.WindSchema = __loaders.WindSchema()
 local E = __mods.TurbineEconomy
 local S = __mods.WindSchema
 local W = __loaders.WindModel()
+__mods.GoalsLogic = __loaders.GoalsLogic()
 local K = __loaders.ParkLogic()
 local function env(wind, storm, rng, price)
 	return { wind = wind, price = price or 1, storm = storm or false, rng = rng }
@@ -217,7 +218,7 @@ end
 
 -- Schema v2
 do
-	check("Schema Version 2", S.VERSION == 2)
+	check("Schema Version ≥ 2", S.VERSION >= 2)
 	local d = S.default()
 	check("Standard: 1 Schiff, kein Vertrag", d.ships == 1 and d.contract == false and d.contractOn == false)
 	local v1 = S.sanitize({ version = 1, money = 100, turbines = { { cond = 50, down = false } } })
@@ -227,7 +228,7 @@ do
 	check("sanitize: 0 oder 2,5 Schiffe -> 1", S.sanitize({ ships = 0 }).ships == 1 and S.sanitize({ ships = 2.5 }).ships == 1)
 	local ok = S.sanitize({ ships = 3, contract = true, contractOn = false })
 	check("sanitize: gültige Werte bleiben", ok.ships == 3 and ok.contract and not ok.contractOn)
-	check("Neuere Version wird nicht geladen", S.isNewerVersion({ version = 3 }))
+	check("Neuere Version wird nicht geladen", S.isNewerVersion({ version = S.VERSION + 1 }))
 end
 
 print(fails == 0 and "ALL PASS" or ("FAILURES: " .. fails))

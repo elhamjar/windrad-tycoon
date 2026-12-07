@@ -13,6 +13,7 @@ local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local WindConfig = require(Shared.Config.WindConfig)
 local PowerCurve = require(Shared.PowerCurve)
 local TurbineEconomy = require(Shared.TurbineEconomy)
+local GoalsLogic = require(script.Parent.GoalsLogic)
 local WindSchema = require(script.Parent.WindSchema)
 
 type Data = WindSchema.Data
@@ -24,6 +25,8 @@ export type Job = {
 
 export type Runtime = {
 	jobs: { [number]: Job }, -- Turbinen-Index -> bezahlter Auftrag
+	inStorm: boolean, -- laufender Sturm trifft den Park (für Erfolg „Sturmfest“)
+	stormBroke: boolean, -- … und hat eine Turbine ausfallen lassen
 }
 
 -- Umgebung eines Takts. storm/rng nur für Parks, die Ereignisse schon treffen.
@@ -37,7 +40,7 @@ export type Env = {
 local ParkLogic = {}
 
 function ParkLogic.newRuntime(): Runtime
-	return { jobs = {} }
+	return { jobs = {}, inStorm = false, stormBroke = false }
 end
 
 local function advanceTutorial(data: Data, step: number)
@@ -235,6 +238,7 @@ function ParkLogic.tick(data: Data, rt: Runtime, env: Env, dt: number): (number,
 		end
 	end
 	local perSecond = TurbineEconomy.parkIncome(view, mw, pf, TurbineEconomy.gridMw(data.cable)) * env.price
+		* GoalsLogic.bonus(data)
 	data.money += perSecond * dt
 	data.earned += perSecond * dt
 
@@ -254,8 +258,20 @@ function ParkLogic.tick(data: Data, rt: Runtime, env: Env, dt: number): (number,
 			end
 			if t.cond <= 0 and not t.down then
 				t.down = true
+				rt.stormBroke = rt.stormBroke or storm
 			end
 		end
+	end
+
+	-- Sturm ohne Ausfall überstanden (stats.storms, Original Z. 1428)
+	if storm then
+		rt.inStorm = true
+		rt.stormBroke = rt.stormBroke or #broken > 0
+	elseif rt.inStorm then
+		if not rt.stormBroke then
+			data.stats.storms += 1
+		end
+		rt.inStorm, rt.stormBroke = false, false
 	end
 
 	-- Schiffe arbeiten (im Sturm nicht: ohne Hubschrauber bleiben sie im Hafen)
@@ -267,6 +283,7 @@ function ParkLogic.tick(data: Data, rt: Runtime, env: Env, dt: number): (number,
 					local t = data.turbines[i]
 					if t then
 						t.cond, t.down = 100, false
+						data.stats.repairs += 1
 					end
 					rt.jobs[i] = nil
 				end

@@ -82,6 +82,24 @@ WindConfig.STORM_BREAK = 0.003 -- Ausfallrisiko je s im Sturm × (1,1 − Zustan
 -- Statt calmStart (keine Störungen bis zum 2. Standort): Ereignisse treffen einen Park erst ab so vielen Turbinen
 WindConfig.EVENTS_MIN_TURBINES = 12
 
+-- M3: Ziele (Original Z. 446–454, 1418–1456, 1628–1670). „Typische Einnahmen“ je s =
+-- Nennleistung · EUR_PER_MWS · TYPICAL_LOAD · Erfolgsbonus; Belohnungen sind Vielfache davon.
+WindConfig.TYPICAL_LOAD = 0.35
+WindConfig.QUEST_COUNT = 3 -- Tagesaufgaben je UTC-Tag
+WindConfig.QUEST_MIN = 2000 -- Belohnung je Aufgabe: max(QUEST_MIN, typisch · QUEST_S)
+WindConfig.QUEST_S = 180
+WindConfig.DAILY_MIN = 1000 -- Tagesbonus: max(DAILY_MIN, typisch · DAILY_S) · min(Serie, DAILY_MAX_STREAK)
+WindConfig.DAILY_S = 120
+WindConfig.DAILY_MAX_STREAK = 7
+WindConfig.ACH_BONUS = 0.02 -- +2 % Einnahmen je Erfolg
+WindConfig.GULL_FIRST_S = 90 -- erste Goldmöwe nach dem Laden
+WindConfig.GULL_MIN_S = 120 -- danach alle 2–5 min
+WindConfig.GULL_MAX_S = 300
+WindConfig.GULL_SHOW_S = 12 -- so lange sichtbar
+WindConfig.GULL_MIN = 500 -- Fang: max(GULL_MIN, typisch · GULL_S)
+WindConfig.GULL_S = 60
+WindConfig.GULL_REACH = 20 -- studs, ProximityPrompt-Reichweite (Server prüft mit Toleranz)
+
 -- M1: Server-Takt und Welt (keine Balancing-Werte des Originals)
 WindConfig.TICK_HZ = 4 -- Ertrag, Verschleiß, Reparatur, Wind
 WindConfig.PLOT_COUNT = 8 -- = Max Players

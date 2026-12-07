@@ -9,6 +9,7 @@ local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local WindConfig = require(Shared.Config.WindConfig)
 local PlotLayout = require(Shared.PlotLayout)
 local Remotes = require(Shared.Remotes)
+local TurbineEconomy = require(Shared.TurbineEconomy)
 
 local DataService = require(script.Parent.DataService)
 local ParkLogic = require(script.Parent.ParkLogic)
@@ -24,6 +25,8 @@ type Park = {
 	plot: Model,
 	models: { Model },
 	income: number,
+	wind: number, -- Wind am Park im letzten Takt
+	stalled: boolean, -- Sturm hält die Schiffe im Hafen
 }
 
 local ParkService = {}
@@ -50,8 +53,14 @@ local function syncModels(park: Park)
 			model = TurbineBuilder.build(i, CFrame.new(pad.Position.X + x, 0, z), folder)
 			park.models[i] = model :: Model
 		end
-		TurbineBuilder.setStatus(model :: Model, t.cond, t.down, park.rt.repairIndex == i)
+		local job = park.rt.jobs[i]
+		TurbineBuilder.setStatus(model :: Model, t.cond, t.down, job ~= nil and job.active)
 	end
+end
+
+-- Ereignisse treffen einen Park erst ab EVENTS_MIN_TURBINES (statt calmStart im Original).
+local function sheltered(park: Park): boolean
+	return #park.data.turbines < WindConfig.EVENTS_MIN_TURBINES
 end
 
 local function publish(player: Player, park: Park)
@@ -63,6 +72,15 @@ local function publish(player: Player, park: Park)
 		end
 	end
 	local repairIndex, repairCost = ParkLogic.repairQuote(data, park.rt)
+	local active, queued, soonest = ParkLogic.jobSummary(park.rt)
+	setAttr(player, "ParkWind", math.round(park.wind * 10) / 10)
+	setAttr(player, "Sheltered", sheltered(park))
+	setAttr(player, "Ships", data.ships)
+	setAttr(player, "ShipCost", TurbineEconomy.shipCost(data.ships) or -1)
+	setAttr(player, "Jobs", active)
+	setAttr(player, "Queued", queued)
+	setAttr(player, "Stalled", park.stalled and active + queued > 0)
+	setAttr(player, "Contract", if not data.contract then "none" elseif data.contractOn then "on" else "paused")
 	setAttr(player, "Money", math.floor(data.money))
 	setAttr(player, "Income", math.round(park.income * 10) / 10)
 	setAttr(player, "Turbines", #data.turbines)
@@ -72,7 +90,7 @@ local function publish(player: Player, park: Park)
 	setAttr(player, "Tower", data.tower)
 	setAttr(player, "Cable", data.cable)
 	setAttr(player, "Tutorial", data.tutorial)
-	setAttr(player, "RepairLeft", math.ceil(park.rt.repairLeft))
+	setAttr(player, "RepairLeft", math.ceil(soonest))
 	setAttr(player, "RepairCost", if repairIndex then repairCost else -1)
 end
 
@@ -95,7 +113,15 @@ local function onAssigned(player: Player, plot: Model)
 	if not data or PlotService.getPlot(player) ~= plot or parks[player] then
 		return
 	end
-	local park: Park = { data = data, rt = ParkLogic.newRuntime(), plot = plot, models = {}, income = 0 }
+	local park: Park = {
+		data = data,
+		rt = ParkLogic.newRuntime(),
+		plot = plot,
+		models = {},
+		income = 0,
+		wind = WindConfig.HOME_WIND,
+		stalled = false,
+	}
 	parks[player] = park
 	refresh(player, park)
 end
@@ -155,24 +181,81 @@ function ParkService.init()
 		reply(player, ParkLogic.upgrade(park.data, kind))
 	end)
 
+	local shipLimiter = RateLimiter.new(4, 2)
+	Remotes.event("BuyShip").OnServerEvent:Connect(function(player: Player)
+		if not shipLimiter:allow(player) then
+			return
+		end
+		local park = parks[player]
+		if not park then
+			return
+		end
+		reply(player, ParkLogic.buyShip(park.data))
+	end)
+
+	local contractLimiter = RateLimiter.new(4, 2)
+	Remotes.event("ToggleContract").OnServerEvent:Connect(function(player: Player)
+		if not contractLimiter:allow(player) then
+			return
+		end
+		local park = parks[player]
+		if not park then
+			return
+		end
+		reply(player, ParkLogic.toggleContract(park.data))
+	end)
+
+	local EVENT_TEXT = {
+		storm = "Storm! Turbines shut down above 25 m/s, wear is high and ships stay in port.",
+		calm = "Calm: hardly any wind, the rotors stand still.",
+	}
+
 	-- Ein Fehler in einem Park (oder im Wetter) darf den Takt der anderen nicht beenden: pcall je Schritt.
 	task.spawn(function()
 		local last = os.clock()
-		local wind = WindConfig.HOME_WIND
+		local weather: WeatherService.Weather = {
+			calmWind = WindConfig.HOME_WIND,
+			wind = WindConfig.HOME_WIND,
+			storm = false,
+			price = 1,
+			fired = nil,
+		}
+		local rng = WeatherService.rng()
 		while true do
 			task.wait(1 / WindConfig.TICK_HZ)
 			local now = os.clock()
 			local dt = math.min(now - last, 1) -- Server-Hänger nicht nachholen
 			last = now
-			local okWind, newWind = pcall(WeatherService.step, dt)
+			local okWind, newWeather = pcall(WeatherService.step, dt)
 			if okWind then
-				wind = newWind
+				weather = newWeather
 			else
-				warn("[ParkService] Wetter-Fehler:", newWind)
+				warn("[ParkService] Wetter-Fehler:", newWeather)
+				weather.fired = nil
 			end
 			for player, park in parks do
 				local ok, err = pcall(function()
-					park.income = ParkLogic.tick(park.data, park.rt, wind, dt)
+					local exposed = not sheltered(park)
+					local env: ParkLogic.Env = {
+						wind = if exposed then weather.wind else weather.calmWind,
+						price = weather.price,
+						storm = exposed and weather.storm,
+						rng = rng,
+					}
+					local fired = weather.fired
+					if exposed and fired == "defect" then
+						local index = ParkLogic.defect(park.data, park.rt, rng)
+						if index then
+							Remotes.event("Notify"):FireClient(player, ("Turbine #%d broke down: technical fault."):format(index), "error")
+						end
+					elseif exposed and fired and EVENT_TEXT[fired] then
+						Remotes.event("Notify"):FireClient(player, EVENT_TEXT[fired], "info")
+					end
+					local income, broken = ParkLogic.tick(park.data, park.rt, env, dt)
+					park.income, park.wind, park.stalled = income, env.wind, env.storm
+					for _, index in broken do
+						Remotes.event("Notify"):FireClient(player, ("Turbine #%d broke down in the storm."):format(index), "error")
+					end
 					refresh(player, park)
 				end)
 				if not ok then

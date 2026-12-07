@@ -1,6 +1,7 @@
 --!strict
--- HudController: Kapital, Einnahmen/s, Wind mit Balken, Turbinenzahl; Kaufleiste unten (Touch-Ziele ≥ 56 px):
--- Buy, Buy ×10, Repair, Upgrades (Panel mit Rotor/Generator/Turm). Erste-Minute-Hinweis in 3 Schritten.
+-- HudController: Kapital, Einnahmen/s, Wind (am eigenen Park) mit Balken, Uhrzeit/Strompreis, Wetterereignis,
+-- Schiffe, Turbinenzahl; Kaufleiste unten (Touch-Ziele ≥ 56 px): Buy, Buy ×10, Repair, Upgrades (Panel mit
+-- Rotor/Generator/Turm/Netz, Schiff, Wartungsvertrag; scrollt, wenn der Platz fehlt). Erste-Minute-Hinweis in 3 Schritten.
 -- Zeigt nur Server-Attribute an; Preise rechnet es mit denselben Shared-Formeln nach. Safe Insets: CoreUISafeInsets.
 
 local Players = game:GetService("Players")
@@ -41,6 +42,14 @@ local player = Players.LocalPlayer
 local function num(name: string): number
 	local value = player:GetAttribute(name)
 	return if type(value) == "number" then value else 0
+end
+
+-- Strompreis-Tageskurve, linear interpoliert (wie der Server), nur für den Trendpfeil
+local function priceAt(hour: number): number
+	local h = math.floor(hour)
+	local a = WindConfig.PRICE_CURVE[h % 24 + 1]
+	local b = WindConfig.PRICE_CURVE[(h + 1) % 24 + 1]
+	return a + (b - a) * (hour - h)
 end
 
 local function fmt(n: number): string
@@ -133,21 +142,35 @@ function HudController.start()
 	local money = label(stats, UDim2.new(1, 0, 0, 30), 28)
 	money.TextColor3 = Color3.fromRGB(255, 215, 90)
 	local income = label(stats, UDim2.new(1, 0, 0, 20), 18)
+	income.LayoutOrder = 1
 	local wind = label(stats, UDim2.new(1, 0, 0, 20), 18)
+	wind.LayoutOrder = 2
 	local barBack = Instance.new("Frame")
 	barBack.Size = UDim2.new(1, 0, 0, 8)
 	barBack.BackgroundColor3 = Color3.fromRGB(50, 58, 90)
+	barBack.LayoutOrder = 3
 	barBack.Parent = stats
 	corner(barBack, 4)
 	local bar = Instance.new("Frame")
 	bar.BackgroundColor3 = Color3.fromRGB(110, 200, 255)
 	bar.Parent = barBack
 	corner(bar, 4)
+	local clock = label(stats, UDim2.new(1, 0, 0, 20), 18)
+	clock.LayoutOrder = 4
+	-- Wetter- und Schiffszeile: unsichtbar, wenn leer (UIListLayout lässt sie dann aus)
+	local weather = label(stats, UDim2.new(1, 0, 0, 0), 16)
+	weather.LayoutOrder = 5
+	weather.AutomaticSize = Enum.AutomaticSize.Y
+	weather.TextWrapped = true
+	local ships = label(stats, UDim2.new(1, 0, 0, 20), 16)
+	ships.LayoutOrder = 6
 	local count = label(stats, UDim2.new(1, 0, 0, 20), 18)
+	count.LayoutOrder = 7
 	-- Dauerhaft sichtbar, solange nicht gespeichert wird (der Toast allein ist nach 3 s weg)
 	local guest = label(stats, UDim2.new(1, 0, 0, 20), 18)
 	guest.TextColor3 = Color3.fromRGB(255, 120, 110)
 	guest.Text = "Not saving (guest mode)"
+	guest.LayoutOrder = 8
 
 	-- Hinweis und Meldungen oben Mitte
 	local hint = label(gui, UDim2.fromOffset(460, 40), 20)
@@ -166,26 +189,47 @@ function HudController.start()
 	toast.Visible = false
 	corner(toast, 10)
 
-	-- Upgrades-Panel (Lage und Breite setzt layout())
+	-- Upgrades-Panel (Lage, Breite und Höhe setzt layout()); die Zeilen scrollen, wenn der Bildschirm zu niedrig ist
 	local upgradesPanel = panel(gui)
 	upgradesPanel.Visible = false
-	list(upgradesPanel, false)
-	local upgradeRows: { [string]: { info: TextLabel, buy: TextButton } } = {}
-	for i, entry in UPGRADES do
+	local scroller = Instance.new("ScrollingFrame")
+	scroller.Size = UDim2.fromScale(1, 1)
+	scroller.BackgroundTransparency = 1
+	scroller.BorderSizePixel = 0
+	scroller.ScrollBarThickness = 6
+	scroller.ScrollingDirection = Enum.ScrollingDirection.Y
+	scroller.CanvasSize = UDim2.new()
+	scroller.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	scroller.Parent = upgradesPanel
+	list(scroller, false)
+	local rowCount = 0
+	local function addRow(onClick: () -> ()): (TextLabel, TextButton)
+		rowCount += 1
 		local row = Instance.new("Frame")
-		row.LayoutOrder = i
-		row.Size = UDim2.new(1, 0, 0, TOUCH)
+		row.LayoutOrder = rowCount
+		row.Size = UDim2.new(1, -10, 0, TOUCH) -- Platz für den Scrollbalken
 		row.BackgroundTransparency = 1
-		row.Parent = upgradesPanel
+		row.Parent = scroller
 		local info = label(row, UDim2.new(1, -150, 1, 0), 18)
 		info.TextWrapped = true
-		local buy = button(row, 140, function()
-			Remotes.event("BuyUpgrade"):FireServer(entry.kind)
-		end)
+		local buy = button(row, 140, onClick)
 		buy.AnchorPoint = Vector2.new(1, 0)
 		buy.Position = UDim2.fromScale(1, 0)
+		return info, buy
+	end
+	local upgradeRows: { [string]: { info: TextLabel, buy: TextButton } } = {}
+	for _, entry in UPGRADES do
+		local info, buy = addRow(function()
+			Remotes.event("BuyUpgrade"):FireServer(entry.kind)
+		end)
 		upgradeRows[entry.kind] = { info = info, buy = buy }
 	end
+	local shipInfo, shipBuy = addRow(function()
+		Remotes.event("BuyShip"):FireServer()
+	end)
+	local contractInfo, contractBuy = addRow(function()
+		Remotes.event("ToggleContract"):FireServer()
+	end)
 
 	-- Kaufleiste: breit = eine Reihe unten Mitte; Touch oder schmal = 2×2 rechts über dem Sprungknopf,
 	-- damit links unten der Daumenstick frei bleibt.
@@ -215,41 +259,53 @@ function HudController.start()
 	end
 
 	local function layout()
-		local width = gui.AbsoluteSize.X
+		local width, height = gui.AbsoluteSize.X, gui.AbsoluteSize.Y
 		local compact = UserInputService.TouchEnabled or width < 600
 		local cell = if compact then Vector2.new(100, TOUCH_COMPACT) else Vector2.new(120, TOUCH)
 		local cols = if compact then 2 else 4
 		local rows = 4 / cols
 		grid.CellSize = UDim2.fromOffset(cell.X, cell.Y)
-		barFrame.Size = UDim2.fromOffset(cols * cell.X + (cols - 1) * 8, rows * cell.Y + (rows - 1) * 8)
+		local barW, barH = cols * cell.X + (cols - 1) * 8, rows * cell.Y + (rows - 1) * 8
+		barFrame.Size = UDim2.fromOffset(barW, barH)
+		-- Das Panel liegt nie über der Kaufleiste: breit darüber, hochkant über der 2×2-Leiste, quer links daneben
+		local panelW, room
 		if compact then
 			barFrame.AnchorPoint = Vector2.new(1, 1)
 			barFrame.Position = UDim2.new(1, -8, 1, -JUMP_CLEARANCE)
-			upgradesPanel.AnchorPoint = Vector2.new(0.5, 0.5)
-			upgradesPanel.Position = UDim2.fromScale(0.5, 0.5)
+			if height > width then
+				upgradesPanel.AnchorPoint = Vector2.new(0.5, 1)
+				upgradesPanel.Position = UDim2.new(0.5, 0, 1, -(JUMP_CLEARANCE + barH + 8))
+				panelW, room = math.min(420, width - 16), height - JUMP_CLEARANCE - barH - 20
+			else
+				upgradesPanel.AnchorPoint = Vector2.new(1, 0.5)
+				upgradesPanel.Position = UDim2.new(1, -(barW + 16), 0.5, 0)
+				panelW, room = math.min(420, width - barW - 32), height - 24
+			end
 		else
 			barFrame.AnchorPoint = Vector2.new(0.5, 1)
 			barFrame.Position = UDim2.new(0.5, 0, 1, -12)
 			upgradesPanel.AnchorPoint = Vector2.new(0.5, 1)
 			upgradesPanel.Position = UDim2.new(0.5, 0, 1, -(TOUCH + 28))
+			panelW, room = math.min(420, width - 16), height - TOUCH - 40
 		end
-		upgradesPanel.Size = UDim2.fromOffset(math.min(420, width - 16), #UPGRADES * (TOUCH + 8) + 8)
+		upgradesPanel.Size = UDim2.fromOffset(panelW, math.max(TOUCH + 16, math.min(rowCount * (TOUCH + 8) + 8, room)))
 		-- Unter 600 px würde der Hinweis oben Mitte das Kennzahlen-Panel verdecken: darunter setzen
-		local hintTop = if width < 600 then 170 else 12
+		local hintTop = if width < 600 then 12 + stats.AbsoluteSize.Y + 8 else 12
 		hint.Size = UDim2.fromOffset(math.min(460, width - 16), 40)
 		hint.Position = UDim2.new(0.5, 0, 0, hintTop)
 		toast.Size = UDim2.fromOffset(math.min(360, width - 16), 32)
 		toast.Position = UDim2.new(0.5, 0, 0, hintTop + 48)
 	end
 	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout)
+	stats:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout) -- Wetter-/Schiffszeile ändern die Höhe
 	layout()
 
 	local function render()
 		local loaded = player:GetAttribute("DataLoaded") == true
 		local cash = num("Money")
 		local turbines = num("Turbines")
-		local windSpeed = Workspace:GetAttribute("Wind")
-		local w = if type(windSpeed) == "number" then windSpeed else 0
+		local parkWind, globalWind = player:GetAttribute("ParkWind"), Workspace:GetAttribute("Wind")
+		local w = if type(parkWind) == "number" then parkWind elseif type(globalWind) == "number" then globalWind else 0
 		money.Text = fmt(cash) .. " cr"
 		local perSecond = num("Income")
 		local gridCap = TurbineEconomy.gridMw(num("Cable")) * WindConfig.EUR_PER_MWS
@@ -261,6 +317,48 @@ function HudController.start()
 		local broken = num("Broken")
 		count.Text = ("Turbines %d/%d"):format(turbines, WindConfig.MAX_TURBINES)
 			.. (if broken > 0 then ("  ·  %d broken"):format(broken) else "")
+
+		local hourAttr, priceAttr = Workspace:GetAttribute("Hour"), Workspace:GetAttribute("Price")
+		local hour = if type(hourAttr) == "number" then hourAttr % 24 else 0
+		local price = if type(priceAttr) == "number" then priceAttr else priceAt(hour)
+		local trend = priceAt(hour + 1) - priceAt(hour)
+		local minute = math.floor(hour % 1 * 60 + 0.5)
+		clock.Text = ("%02d:%02d · Price ×%.2f %s"):format(math.floor(hour) + minute // 60, minute % 60, price,
+			if trend > 0.02 then "↑" elseif trend < -0.02 then "↓" else "→")
+
+		local event, forecast = Workspace:GetAttribute("Event"), Workspace:GetAttribute("Forecast")
+		local eventLeft = math.ceil(tonumber(Workspace:GetAttribute("EventLeft")) or 0)
+		local forecastIn = math.ceil(tonumber(Workspace:GetAttribute("ForecastIn")) or 0)
+		weather.TextColor3 = TEXT
+		if player:GetAttribute("Sheltered") == true then
+			weather.Text = ("Weather events start at %d turbines"):format(WindConfig.EVENTS_MIN_TURBINES)
+			weather.TextColor3 = Color3.fromRGB(150, 160, 190)
+		elseif event == "storm" then
+			weather.Text = ("Storm! %d s – turbines stop above %d m/s, ships stay in port"):format(eventLeft,
+				WindConfig.CUT_OUT)
+			weather.TextColor3 = Color3.fromRGB(255, 120, 110)
+		elseif event == "calm" then
+			weather.Text = ("Calm – %d s"):format(eventLeft)
+			weather.TextColor3 = Color3.fromRGB(150, 210, 255)
+		elseif forecast == "storm" or forecast == "calm" then
+			weather.Text = ("Forecast: %s in %d s"):format(if forecast == "storm" then "Storm" else "Calm", forecastIn)
+			weather.TextColor3 = Color3.fromRGB(255, 215, 90)
+		else
+			weather.Text = ""
+		end
+		weather.Visible = weather.Text ~= ""
+
+		local shipCount, jobs, queued, left = num("Ships"), num("Jobs"), num("Queued"), num("RepairLeft")
+		if player:GetAttribute("Stalled") == true then
+			ships.Text = "Ships in port (storm)"
+		elseif jobs + queued > 0 then
+			ships.Text = ("Ships %d/%d busy"):format(jobs, shipCount)
+				.. (if queued > 0 then (" · %d waiting"):format(queued) else "")
+				.. (if left > 0 then (" · next %d s"):format(math.ceil(left)) else "")
+		else
+			ships.Text = ""
+		end
+		ships.Visible = ships.Text ~= ""
 
 		local step = num("Tutorial")
 		hint.Text = if not loaded then "Loading your wind park..." else HINTS[step] or ""
@@ -275,11 +373,10 @@ function HudController.start()
 		buyTen.Text = if n > 0 then ("Buy x%d\n%s"):format(n, fmt(cost10)) else "Park full"
 		setEnabled(buyTen, loaded and n > 0 and cash >= cost10)
 
-		local left, repairCost = num("RepairLeft"), num("RepairCost")
-		repair.Text = if left > 0 then ("Repairing\n%ds"):format(left)
-			elseif repairCost < 0 then "Repair\nAll good"
-			else "Repair\n" .. fmt(repairCost)
-		setEnabled(repair, loaded and left <= 0 and repairCost >= 0 and cash >= repairCost)
+		-- Reparieren geht auch bei belegten Schiffen (Auftrag wartet); den Fortschritt zeigt die Schiffszeile
+		local repairCost = num("RepairCost")
+		repair.Text = if repairCost < 0 then "Repair\nAll good" else "Repair\n" .. fmt(repairCost)
+		setEnabled(repair, loaded and repairCost >= 0 and cash >= repairCost)
 
 		local gen = num("Gen")
 		local levels: { [string]: number } = { rotor = num("Rotor"), gen = gen, tower = num("Tower"), cable = num("Cable") }
@@ -296,10 +393,29 @@ function HudController.start()
 			row.buy.Text = if cost then fmt(cost) else "MAX"
 			setEnabled(row.buy, loaded and cost ~= nil and cash >= cost)
 		end
+
+		-- Fehlt ShipCost (noch nicht gesetzt), gilt es als Maximum statt als Gratis-Kauf
+		local shipCostAttr = player:GetAttribute("ShipCost")
+		local shipCost = if type(shipCostAttr) == "number" then shipCostAttr else -1
+		shipInfo.Text = ("Ships  %d/%d\nrepair turbines in parallel"):format(shipCount, WindConfig.MAX_SHIPS)
+		shipBuy.Text = if shipCost < 0 then "MAX" else "Buy ship\n" .. fmt(shipCost)
+		setEnabled(shipBuy, loaded and shipCost >= 0 and cash >= shipCost)
+
+		local contract = player:GetAttribute("Contract")
+		local active = contract == "on" or contract == "paused"
+		contractInfo.Text = (if contract == "on" then "Contract: ON"
+			elseif contract == "paused" then "Contract: PAUSED"
+			else "Service contract")
+			.. ("\nauto-repairs below %d%%, +%d%% cost"):format(WindConfig.CONTRACT_AT,
+				math.floor((WindConfig.CONTRACT_FEE - 1) * 100 + 0.5))
+		contractBuy.Text = if contract == "on" then "Pause"
+			elseif contract == "paused" then "Resume"
+			else "Contract\n" .. fmt(WindConfig.CONTRACT_COST)
+		setEnabled(contractBuy, loaded and (active or cash >= WindConfig.CONTRACT_COST))
 	end
 
 	player.AttributeChanged:Connect(render)
-	Workspace:GetAttributeChangedSignal("Wind"):Connect(render)
+	Workspace.AttributeChanged:Connect(render) -- Wind, Hour, Price, Event, Forecast …
 	render()
 
 	local toastId = 0

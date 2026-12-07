@@ -1,9 +1,12 @@
 --!strict
 -- ParkLogic: Spielregeln des Heimatparks auf dem Spielstand (WindSchema.Data). Reine Logik ohne Instanzen,
 -- offline getestet. ParkService ruft sie nach Rate-Limit und Typprüfung auf.
--- * Kauf ×1/×10 bis MAX_TURBINES, Upgrades Rotor/Generator/Turm
--- * Reparatur: ein Team, eine Reparatur zur Zeit; Notreparatur, wenn nichts mehr läuft
--- * tick: Ertrag (Parkeffekt, Netzgrenze), Verschleiß, Ausfall bei 0 %, Reparaturfortschritt
+-- * Kauf ×1/×10 bis MAX_TURBINES, Upgrades Rotor/Generator/Turm/Netz, Schiffe, Wartungsvertrag
+-- * Wartung (Original Z. 1255–1289): Aufträge werden beim Einstellen bezahlt und warten in der Schlange,
+--   bis ein Schiff frei ist; im Sturm bleiben die Schiffe im Hafen. Notreparatur, wenn nichts mehr läuft.
+-- * tick: Vertrag bestellt, Schiffe arbeiten, Ertrag (Parkeffekt, Netzgrenze, Tagespreis), Verschleiß
+--   (im Sturm mehr und mit Ausfallrisiko), Ausfall bei 0 %
+-- * defect: Zufalls-Defekt (Ereignis), abgenutzte Turbinen trifft es öfter
 -- * Erste-Minute-Führung: kaufen → reparieren → aufrüsten (data.tutorial 0..3)
 
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
@@ -14,15 +17,27 @@ local WindSchema = require(script.Parent.WindSchema)
 
 type Data = WindSchema.Data
 
+export type Job = {
+	left: number, -- Restsekunden Arbeit
+	active: boolean, -- ein Schiff arbeitet daran
+}
+
 export type Runtime = {
-	repairIndex: number?, -- Turbine, an der das Team gerade arbeitet (bezahlt)
-	repairLeft: number, -- Restsekunden
+	jobs: { [number]: Job }, -- Turbinen-Index -> bezahlter Auftrag
+}
+
+-- Umgebung eines Takts. storm/rng nur für Parks, die Ereignisse schon treffen.
+export type Env = {
+	wind: number,
+	price: number, -- Strompreis-Faktor (dayPrice)
+	storm: boolean,
+	rng: Random?,
 }
 
 local ParkLogic = {}
 
 function ParkLogic.newRuntime(): Runtime
-	return { repairIndex = nil, repairLeft = 0 }
+	return { jobs = {} }
 end
 
 local function advanceTutorial(data: Data, step: number)
@@ -55,16 +70,14 @@ function ParkLogic.buy(data: Data, count: number): (boolean, string)
 	return true, ""
 end
 
--- Nächste Reparatur: zuerst die günstigste ausgefallene Turbine, sonst die mit dem schlechtesten Zustand.
--- Reicht das Geld nicht und läuft nichts mehr, greift die Notreparatur. nil = nichts zu tun oder Team belegt.
+-- Nächster Auftrag: zuerst die günstigste ausgefallene Turbine ohne Auftrag, sonst die mit dem schlechtesten Zustand.
+-- Reicht das Geld nicht und läuft nichts mehr (kein Auftrag offen), greift die Notreparatur.
+-- nil = nichts zu tun.
 function ParkLogic.repairQuote(data: Data, rt: Runtime): (number?, number)
-	if rt.repairIndex then
-		return nil, 0
-	end
 	local mw = TurbineEconomy.ratedMw(data.gen)
 	local best, bestKey = nil, math.huge
 	for i, t in data.turbines do
-		if t.down or t.cond < 100 then
+		if not rt.jobs[i] and (t.down or t.cond < 100) then
 			-- ausgefallene vor verschlissenen; darin der günstigste bzw. schlechteste Zustand
 			local key = if t.down then TurbineEconomy.maintCost(t.cond, true, mw) - 1e18 else t.cond
 			if key < bestKey then
@@ -78,7 +91,7 @@ function ParkLogic.repairQuote(data: Data, rt: Runtime): (number?, number)
 	local t = data.turbines[best]
 	local cost = TurbineEconomy.maintCost(t.cond, t.down, mw)
 	if data.money < cost then
-		local index, price = TurbineEconomy.emergencyRepair(data.turbines, mw, data.money, false)
+		local index, price = TurbineEconomy.emergencyRepair(data.turbines, mw, data.money, next(rt.jobs) ~= nil)
 		if index then
 			return index, price
 		end
@@ -86,20 +99,20 @@ function ParkLogic.repairQuote(data: Data, rt: Runtime): (number?, number)
 	return best, cost
 end
 
+local function queueJob(data: Data, rt: Runtime, index: number, price: number)
+	local t = data.turbines[index]
+	data.money -= price
+	rt.jobs[index] = { left = TurbineEconomy.repairTime(t.cond, t.down), active = false }
+end
+
 function ParkLogic.repair(data: Data, rt: Runtime): (boolean, string)
-	if rt.repairIndex then
-		return false, "The repair crew is busy."
-	end
 	local index, price = ParkLogic.repairQuote(data, rt)
 	if index == nil then
 		return false, "Nothing to repair."
 	elseif data.money < price then
 		return false, "Not enough money."
 	end
-	local t = data.turbines[index]
-	data.money -= price
-	rt.repairIndex = index
-	rt.repairLeft = TurbineEconomy.repairTime(t.cond, t.down)
+	queueJob(data, rt, index, price)
 	advanceTutorial(data, 1)
 	return true, ""
 end
@@ -117,42 +130,150 @@ function ParkLogic.upgrade(data: Data, kind: TurbineEconomy.UpgradeKind): (boole
 	return true, ""
 end
 
--- Für WindSchema.forSave: bezahlte, laufende Reparaturen.
-function ParkLogic.repairing(rt: Runtime): { [number]: boolean }
-	return if rt.repairIndex then { [rt.repairIndex] = true } else {}
+function ParkLogic.buyShip(data: Data): (boolean, string)
+	local cost = TurbineEconomy.shipCost(data.ships)
+	if cost == nil then
+		return false, "You already have the maximum number of ships."
+	elseif data.money < cost then
+		return false, "Not enough money."
+	end
+	data.money -= cost
+	data.ships += 1
+	return true, ""
 end
 
--- Ein Takt: liefert den Ertrag je Sekunde (für das HUD).
-function ParkLogic.tick(data: Data, rt: Runtime, wind: number, dt: number): number
-	local pf = PowerCurve.turbinePf(wind, data.rotor, data.tower)
-	local view = table.clone(data.turbines)
-	if rt.repairIndex then
-		view[rt.repairIndex] = { cond = 0, down = true } -- in Reparatur: steht
+-- Erster Aufruf kauft den Vertrag, danach an/pausiert (Z. 1825–1826).
+function ParkLogic.toggleContract(data: Data): (boolean, string)
+	if data.contract then
+		data.contractOn = not data.contractOn
+		return true, ""
+	elseif data.money < WindConfig.CONTRACT_COST then
+		return false, "Not enough money."
 	end
-	local perSecond = TurbineEconomy.parkIncome(view, TurbineEconomy.ratedMw(data.gen), pf, TurbineEconomy.gridMw(data.cable))
+	data.money -= WindConfig.CONTRACT_COST
+	data.contract, data.contractOn = true, true
+	return true, ""
+end
+
+-- Für WindSchema.forSave: alle bezahlten Aufträge (wartend oder in Arbeit).
+function ParkLogic.repairing(rt: Runtime): { [number]: boolean }
+	local set = {}
+	for i in rt.jobs do
+		set[i] = true
+	end
+	return set
+end
+
+-- Für das HUD: Schiffe im Einsatz, wartende Aufträge, Restzeit des nächsten fertigen Auftrags.
+function ParkLogic.jobSummary(rt: Runtime): (number, number, number)
+	local active, queued, soonest = 0, 0, math.huge
+	for _, job in rt.jobs do
+		if job.active then
+			active += 1
+			soonest = math.min(soonest, job.left)
+		else
+			queued += 1
+		end
+	end
+	return active, queued, if soonest == math.huge then 0 else soonest
+end
+
+-- Zufalls-Defekt: eine zufällige Turbine fällt mit Wahrscheinlichkeit 1,2 − Zustand/100 aus.
+-- Turbinen, an denen gerade gearbeitet wird, sind sicher. Liefert den Index oder nil.
+function ParkLogic.defect(data: Data, rt: Runtime, rng: Random): number?
+	local n = #data.turbines
+	if n == 0 then
+		return nil
+	end
+	local i = math.clamp(math.floor(rng:NextNumber() * n) + 1, 1, n)
+	local t = data.turbines[i]
+	local job = rt.jobs[i]
+	if not t.down and not (job and job.active) and rng:NextNumber() < 1.2 - t.cond / 100 then
+		t.down = true
+		return i
+	end
+	return nil
+end
+
+-- Ein Takt: liefert den Ertrag je Sekunde (für das HUD) und die im Sturm ausgefallenen Turbinen.
+function ParkLogic.tick(data: Data, rt: Runtime, env: Env, dt: number): (number, { number })
+	local mw = TurbineEconomy.ratedMw(data.gen)
+
+	-- Vertrag stellt Aufträge ein (mit Aufpreis, nur wenn das Geld reicht), dann bekommen wartende Aufträge Schiffe
+	if data.contract and data.contractOn then
+		for i, t in data.turbines do
+			if not rt.jobs[i] and (t.down or t.cond < WindConfig.CONTRACT_AT) then
+				local price = math.ceil(TurbineEconomy.maintCost(t.cond, t.down, mw) * WindConfig.CONTRACT_FEE)
+				if data.money >= price then
+					queueJob(data, rt, i, price)
+				end
+			end
+		end
+	end
+	local busy = 0
+	for _, job in rt.jobs do
+		if job.active then
+			busy += 1
+		end
+	end
+	for i = 1, #data.turbines do -- nach Index, damit die Reihenfolge fest ist
+		local job = rt.jobs[i]
+		if busy >= data.ships then
+			break
+		end
+		if job and not job.active then
+			job.active = true
+			busy += 1
+		end
+	end
+
+	local pf = PowerCurve.turbinePf(env.wind, data.rotor, data.tower)
+	local view = table.clone(data.turbines)
+	for i, job in rt.jobs do
+		if job.active then
+			view[i] = { cond = 0, down = true } -- in Arbeit: steht
+		end
+	end
+	local perSecond = TurbineEconomy.parkIncome(view, mw, pf, TurbineEconomy.gridMw(data.cable)) * env.price
 	data.money += perSecond * dt
 	data.earned += perSecond * dt
 
+	local broken: { number } = {}
+	local rng = env.rng
+	local storm = env.storm and rng ~= nil
 	for i, t in data.turbines do
-		if not t.down and i ~= rt.repairIndex then
+		local job = rt.jobs[i]
+		if not t.down and not (job and job.active) then
 			t.cond = TurbineEconomy.wear(t.cond, pf, dt)
-			if t.cond <= 0 then
+			if storm then
+				t.cond = math.max(0, t.cond - dt * WindConfig.STORM_WEAR)
+				if (rng :: Random):NextNumber() < dt * WindConfig.STORM_BREAK * (1.1 - t.cond / 100) then
+					t.down = true
+					table.insert(broken, i)
+				end
+			end
+			if t.cond <= 0 and not t.down then
 				t.down = true
 			end
 		end
 	end
 
-	if rt.repairIndex then
-		rt.repairLeft -= dt
-		if rt.repairLeft <= 0 then
-			local t = data.turbines[rt.repairIndex]
-			if t then
-				t.cond, t.down = 100, false
+	-- Schiffe arbeiten (im Sturm nicht: ohne Hubschrauber bleiben sie im Hafen)
+	if not env.storm then
+		for i, job in rt.jobs do
+			if job.active then
+				job.left -= dt
+				if job.left <= 0 then
+					local t = data.turbines[i]
+					if t then
+						t.cond, t.down = 100, false
+					end
+					rt.jobs[i] = nil
+				end
 			end
-			rt.repairIndex, rt.repairLeft = nil, 0
 		end
 	end
-	return perSecond
+	return perSecond, broken
 end
 
 return ParkLogic

@@ -78,6 +78,14 @@ function TurbineEconomy.wear(cond: number, pf: number, dt: number): number
 	return math.max(0, cond - dt * WindConfig.WEAR * pf)
 end
 
+-- Preis des nächsten Schiffs bei `ships` vorhandenen; nil = Maximum (shipCost, Z. 1495).
+function TurbineEconomy.shipCost(ships: number): number?
+	if ships >= WindConfig.MAX_SHIPS then
+		return nil
+	end
+	return math.round(WindConfig.SHIP_BASE * WindConfig.SHIP_GROWTH ^ (ships - 1))
+end
+
 -- Preis der nächsten Stufe; nil = keine Stufe kaufbar (Höchststufe oder ungültige Stufe).
 function TurbineEconomy.upgradeCost(kind: UpgradeKind, lvl: number): number?
 	return UPGRADE_COSTS[kind][lvl + 1]

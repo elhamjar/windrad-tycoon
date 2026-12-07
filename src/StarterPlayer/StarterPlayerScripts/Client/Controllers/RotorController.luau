@@ -1,6 +1,6 @@
 --!strict
 -- RotorController: dreht die Rotoren nur lokal (Hub.CFrame; die Blätter sind angeschweißt).
--- Tempo nach powerFactor des Besitzers (Wind-Attribut, Rotor/Turm-Stufe), still bei Stopped.
+-- Tempo nach powerFactor des Besitzers (dessen ParkWind, sonst Workspace-Wind; Rotor/Turm-Stufe), still bei Stopped.
 -- Nur in Sichtweite: eigene bis ROTOR_VIEW_OWN, fremde bis ROTOR_VIEW_OTHER, höchstens ROTOR_MAX_SPINNING.
 
 local CollectionService = game:GetService("CollectionService")
@@ -54,7 +54,7 @@ function RotorController.start()
 		end
 		local eye = camera.CFrame.Position
 		local wind = Workspace:GetAttribute("Wind")
-		local windSpeed = if type(wind) == "number" then wind else 0
+		local globalWind = if type(wind) == "number" then wind else 0
 		local pfByOwner: { [Player]: number } = {}
 		local spinning = 0
 		for model, rotor in rotors do
@@ -70,7 +70,9 @@ function RotorController.start()
 				if (rotor.base.Position - eye).Magnitude <= range then
 					local pf = pfByOwner[owner]
 					if pf == nil then
-						pf = PowerCurve.turbinePf(windSpeed, tonumber(owner:GetAttribute("Rotor")) or 0,
+						-- Wind am Park des Besitzers: geschützte Parks drehen im Sturm weiter
+						local parkWind = owner:GetAttribute("ParkWind")
+						pf = PowerCurve.turbinePf(if type(parkWind) == "number" then parkWind else globalWind, tonumber(owner:GetAttribute("Rotor")) or 0,
 							tonumber(owner:GetAttribute("Tower")) or 0)
 						pfByOwner[owner] = pf
 					end

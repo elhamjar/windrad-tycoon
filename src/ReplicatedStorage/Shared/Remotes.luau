@@ -15,6 +15,8 @@ local NAMES = {
 	"BuyTurbines", -- C2S: (count) 1 oder 10
 	"Repair", -- C2S: () nächste Reparatur; Server wählt die Turbine
 	"BuyUpgrade", -- C2S: (kind) "rotor" | "gen" | "tower" | "cable"
+	"BuyShip", -- C2S: () ein weiteres Wartungsschiff
+	"ToggleContract", -- C2S: () Wartungsvertrag kaufen, danach an/pausieren
 }
 
 local Remotes = {}

@@ -55,6 +55,33 @@ WindConfig.APPROACH = 0.15 -- Annäherung je s
 WindConfig.GUST = 1.2 -- Böen: (rnd − 0,5)·√dt·1,2
 WindConfig.WIND_MAX = 30
 
+-- M2: Tageszeit und Strompreis (Z. 401, 903, 1006): 1 Spielstunde = 25 s, ein Tag = 10 min; nur HUD-Uhr, kein Licht
+WindConfig.HOUR_S = 25
+WindConfig.PRICE_CURVE = { 0.6, 0.55, 0.5, 0.5, 0.55, 0.7, 0.95, 1.2, 1.25, 1.1, 1, 0.9, 0.8, 0.8, 0.85, 0.95, 1.15, 1.4,
+	1.55, 1.5, 1.3, 1.1, 0.9, 0.7 } -- Faktor je Stunde 0..23, linear interpoliert
+
+-- M2: Schiffe/Teams und Wartungsvertrag (Z. 887, 890, 1496); Kosten × Baukostenfaktor Cuxhaven (1)
+WindConfig.SHIP_BASE = 15000
+WindConfig.SHIP_GROWTH = 2.2
+WindConfig.MAX_SHIPS = 5
+WindConfig.CONTRACT_COST = 5000
+WindConfig.CONTRACT_AT = 40 -- bestellt automatisch unter diesem Zustand (%) und bei Defekt
+WindConfig.CONTRACT_FEE = 1.25 -- Aufpreis auf die Wartungskosten
+
+-- M2: Ereignisse (Z. 888, 904–905, 1206–1229, 2304). Nur Sturm, Flaute, Defekt; „none“ steht für die
+-- Ereignisse des Originals, die erst später kommen (hält die Sturmhäufigkeit wie im Original bei ~21 %).
+WindConfig.EVENT_FIRST_S = 120 -- erstes Ereignis nach Serverstart
+WindConfig.EVENT_MIN_S = 60
+WindConfig.EVENT_MAX_S = 180
+WindConfig.FORECAST_S = 90 -- Vorhersage so lange vorher sichtbar
+WindConfig.EVENT_WEIGHTS = { defect = 0.4, storm = 0.3, calm = 0.3, none = 0.4 }
+WindConfig.EVENT_DUR = { storm = { 40, 70 }, calm = { 45, 90 } } -- s
+WindConfig.EVENT_WIND = { storm = { 24, 30 }, calm = { 0, 2.5 } } -- m/s
+WindConfig.STORM_WEAR = 0.15 -- zusätzlicher Verschleiß in %/s im Sturm
+WindConfig.STORM_BREAK = 0.003 -- Ausfallrisiko je s im Sturm × (1,1 − Zustand/100)
+-- Statt calmStart (keine Störungen bis zum 2. Standort): Ereignisse treffen einen Park erst ab so vielen Turbinen
+WindConfig.EVENTS_MIN_TURBINES = 12
+
 -- M1: Server-Takt und Welt (keine Balancing-Werte des Originals)
 WindConfig.TICK_HZ = 4 -- Ertrag, Verschleiß, Reparatur, Wind
 WindConfig.PLOT_COUNT = 8 -- = Max Players

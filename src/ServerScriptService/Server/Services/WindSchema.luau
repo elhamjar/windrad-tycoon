@@ -24,12 +24,15 @@ export type Data = {
 	cable: number, -- Netzanschluss-Stufe (Einspeisegrenze CABLE_MW)
 	lastSeen: number, -- Unix-Zeit (os.time) der Server-Uhr; kann in der Zukunft liegen: Offline-Zeit als max(0, now − lastSeen)
 	tutorial: number, -- erledigte Schritte 0..TUTORIAL_STEPS
+	ships: number, -- Wartungsschiffe 1..MAX_SHIPS
+	contract: boolean, -- Wartungsvertrag gekauft
+	contractOn: boolean, -- … und nicht pausiert
 	lock: Lock?,
 }
 
 local WindSchema = {}
 
-WindSchema.VERSION = 1
+WindSchema.VERSION = 2 -- 2: ships, contract, contractOn (M2); v1-Stände bekommen die Standardwerte
 WindSchema.LOCK_TIMEOUT = 300 -- Sekunden ohne Autosave, nach denen ein fremder Lock als verwaist gilt
 local MAX_MONEY = 1e15
 local MAX_TIME = 2 ^ 40
@@ -63,6 +66,9 @@ function WindSchema.default(): Data
 		cable = 0,
 		lastSeen = 0,
 		tutorial = 0,
+		ships = 1,
+		contract = false,
+		contractOn = false,
 		lock = nil,
 	}
 end
@@ -86,6 +92,9 @@ function WindSchema.sanitize(raw: any): Data
 	data.cable = intOr(source.cable, #WindConfig.CABLE_COST)
 	data.lastSeen = intOr(source.lastSeen, MAX_TIME)
 	data.tutorial = intOr(source.tutorial, WindConfig.TUTORIAL_STEPS)
+	data.ships = math.max(1, intOr(source.ships, WindConfig.MAX_SHIPS))
+	data.contract = source.contract == true
+	data.contractOn = data.contract and source.contractOn == true
 	if type(source.turbines) == "table" then
 		local list: { Turbine } = {}
 		for _, t in ipairs(source.turbines) do

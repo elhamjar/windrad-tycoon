@@ -112,7 +112,7 @@ end
 
 -- WindModel
 do
-	local state = W.new()
+	local state = W.new(newRng(1))
 	local rng = newRng(42)
 	local inRange = true
 	local lo, hi = math.huge, -math.huge
@@ -124,14 +124,14 @@ do
 	check(("WindModel bleibt in 0..30 (%.1f..%.1f)"):format(lo, hi), inRange)
 	check("WindModel bewegt sich", hi - lo > 5)
 	-- Großer Zeitschritt (z. B. Server-Hänger) darf nicht explodieren
-	local big = W.new()
+	local big = W.new(newRng(2))
 	for _ = 1, 50 do
 		W.step(big, 120, rng)
 	end
 	check("WindModel großer dt bleibt in 0..30", big.wind >= 0 and big.wind <= 30)
 
-	local a, b = W.new(), W.new()
 	local ra, rb = newRng(7), newRng(7)
+	local a, b = W.new(ra), W.new(rb)
 	local same = true
 	for _ = 1, 1000 do
 		W.step(a, 0.2, ra)
@@ -139,8 +139,8 @@ do
 		same = same and a.wind == b.wind and a.target == b.target
 	end
 	check("WindModel gleicher Seed = gleicher Verlauf", same)
-	local c = W.new()
 	local rc = newRng(8)
+	local c = W.new(rc)
 	for _ = 1, 1000 do
 		W.step(c, 0.2, rc)
 	end
@@ -150,7 +150,7 @@ end
 -- WindSchema
 do
 	local d = S.default()
-	check("default: Version, Startgeld, 1 Turbine", d.version == 1 and d.money == 500 and #d.turbines == 1)
+	check("default: Version, Startgeld, 1 Turbine", d.version == S.VERSION and d.money == 500 and #d.turbines == 1)
 	check("sanitize(nil) = default", S.sanitize(nil).money == 500 and #S.sanitize(nil).turbines == 1)
 	check("sanitize(Zahl) = default", S.sanitize(5).money == 500)
 

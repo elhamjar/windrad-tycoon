@@ -1,24 +1,53 @@
 --!strict
--- WeatherService: ein gemeinsamer Wind je Server (WindModel, ohne Ereignisse).
--- ParkService ruft step() im Server-Takt; der Wert geht als Workspace-Attribut „Wind“ an alle Clients.
+-- WeatherService: ein gemeinsames Wetter je Server (WindModel): Grundwind, Ereignisse mit Vorhersage,
+-- Spieluhr und Strompreis. ParkService ruft step() im Server-Takt.
+-- Workspace-Attribute für alle Clients: Wind (mit Ereignis), Hour, Price, Event, EventLeft, Forecast, ForecastIn.
 
 local Workspace = game:GetService("Workspace")
 
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local WindModel = require(Shared.WindModel)
 
+export type Weather = {
+	calmWind: number, -- Grundwind ohne Ereignisse (für Parks, die Ereignisse noch nicht treffen)
+	wind: number, -- Wind mit Ereignis
+	storm: boolean,
+	price: number,
+	fired: WindModel.Kind?, -- in diesem Schritt fällig gewordenes Ereignis
+}
+
 local WeatherService = {}
 
-local state = WindModel.new()
 local rng = Random.new()
+local state = WindModel.new(rng)
 
-function WeatherService.step(dt: number): number
-	WindModel.step(state, dt, rng)
-	local shown = math.round(state.wind * 10) / 10
-	if Workspace:GetAttribute("Wind") ~= shown then
-		Workspace:SetAttribute("Wind", shown)
+local function setAttr(name: string, value: any)
+	if Workspace:GetAttribute(name) ~= value then
+		Workspace:SetAttribute(name, value)
 	end
-	return state.wind
+end
+
+function WeatherService.step(dt: number): Weather
+	WindModel.step(state, dt, rng)
+	local fired: WindModel.Kind? = WindModel.stepEvents(state, dt, rng)
+	local hour = WindModel.hourAt(Workspace:GetServerTimeNow())
+	local price = WindModel.dayPrice(hour)
+	local forecast, forecastIn = WindModel.forecast(state)
+
+	setAttr("Wind", math.round(state.live * 10) / 10)
+	setAttr("Hour", math.floor(hour * 10) / 10)
+	setAttr("Price", math.round(price * 100) / 100)
+	setAttr("Event", state.event or "")
+	setAttr("EventLeft", math.ceil(state.eventLeft))
+	setAttr("Forecast", forecast or "")
+	setAttr("ForecastIn", forecastIn)
+
+	return { calmWind = state.wind, wind = state.live, storm = state.event == "storm", price = price, fired = fired }
+end
+
+-- Zufall für Defekte und Sturmschäden (ein Generator je Server).
+function WeatherService.rng(): Random
+	return rng
 end
 
 return WeatherService

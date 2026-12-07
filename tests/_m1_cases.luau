@@ -23,6 +23,9 @@ local E = __mods.TurbineEconomy
 local S = __mods.WindSchema
 local L = __loaders.PlotLayout()
 local K = __loaders.ParkLogic()
+local function env(wind)
+	return { wind = wind, price = 1, storm = false }
+end
 
 -- PlotLayout
 do
@@ -75,22 +78,24 @@ end
 do
 	local d = S.default()
 	local rt = K.newRuntime()
-	check("Nichts zu reparieren", not K.repair(d, rt) and rt.repairIndex == nil)
+	check("Nichts zu reparieren", not K.repair(d, rt) and next(rt.jobs) == nil)
 	d.turbines = { { cond = 80, down = false }, { cond = 50, down = false }, { cond = 90, down = true }, { cond = 10, down = true } }
 	d.money = 10000
 	local index, price = K.repairQuote(d, rt)
 	check("Reparatur: günstigste ausgefallene zuerst", index == 3 and price == E.maintCost(90, true, 3))
-	check("Reparatur startet und kostet", K.repair(d, rt) and rt.repairIndex == 3 and d.money == 10000 - price
-		and near(rt.repairLeft, E.repairTime(90, true)))
-	local busy, busyMsg = K.repair(d, rt)
-	check("Ein Team: zweite Reparatur abgelehnt", not busy and busyMsg == "The repair crew is busy.")
-	check("forSave-Liste kennt die laufende Reparatur", K.repairing(rt)[3] == true)
+	check("Reparatur startet und kostet", K.repair(d, rt) and rt.jobs[3] ~= nil and d.money == 10000 - price
+		and near(rt.jobs[3].left, E.repairTime(90, true)))
+	local queued = K.repair(d, rt)
+	check("Zweiter Auftrag wartet in der Schlange (1 Schiff)", queued and rt.jobs[4] ~= nil and d.money == 10000 - price - E.maintCost(10, true, 3))
+	check("forSave-Liste kennt alle bezahlten Aufträge", K.repairing(rt)[3] == true and K.repairing(rt)[4] == true)
 	local money = d.money
-	K.tick(d, rt, 0, rt.repairLeft + 0.01)
-	check("Reparatur fertig: 100 %, läuft wieder", d.turbines[3].cond == 100 and not d.turbines[3].down and rt.repairIndex == nil)
+	K.tick(d, rt, env(0), rt.jobs[3].left + 0.01)
+	check("Reparatur fertig: 100 %, läuft wieder", d.turbines[3].cond == 100 and not d.turbines[3].down and rt.jobs[3] == nil)
+	check("Schiff war belegt: Auftrag 4 wartet noch", rt.jobs[4] ~= nil and not rt.jobs[4].active and d.turbines[4].down)
 	check("Windstille: kein Ertrag", d.money == money)
 	check("Reparatur schaltet Hinweis 2 nur nach Hinweis 1", d.tutorial == 0)
 
+	rt = K.newRuntime()
 	d.turbines = { { cond = 80, down = false }, { cond = 50, down = false } }
 	check("Ohne Ausfall: schlechtester Zustand zuerst", (K.repairQuote(d, rt)) == 2)
 
@@ -126,18 +131,18 @@ end
 do
 	local d = S.default()
 	local rt = K.newRuntime()
-	local perSecond = K.tick(d, rt, 12, 1)
+	local perSecond = K.tick(d, rt, env(12), 1)
 	check("Takt: 1 Turbine 3 MW Volllast = 6/s", perSecond == 6 and d.money == 506 and d.earned == 6)
 	check("Takt: Verschleiß 0,04 %/s", near(d.turbines[1].cond, 99.96))
 	d.turbines[1].cond = 0.02
-	K.tick(d, rt, 12, 1)
+	K.tick(d, rt, env(12), 1)
 	check("Takt: Ausfall bei 0 %", d.turbines[1].cond == 0 and d.turbines[1].down)
 	local m = d.money
-	check("Takt: ausgefallen = kein Ertrag", K.tick(d, rt, 12, 1) == 0 and d.money == m)
+	check("Takt: ausgefallen = kein Ertrag", K.tick(d, rt, env(12), 1) == 0 and d.money == m)
 	-- In Reparatur: kein Ertrag, kein Verschleiß
 	d.turbines = { { cond = 50, down = false } }
-	rt.repairIndex, rt.repairLeft = 1, 100
-	check("Takt: Turbine in Reparatur steht", K.tick(d, rt, 12, 1) == 0 and d.turbines[1].cond == 50)
+	rt.jobs[1] = { left = 100, active = true }
+	check("Takt: Turbine in Reparatur steht", K.tick(d, rt, env(12), 1) == 0 and d.turbines[1].cond == 50)
 	-- Netzgrenze und Kabel-Upgrade
 	local function fullPark(cable)
 		local p = S.default()
@@ -147,13 +152,13 @@ do
 		p.cable = cable
 		return p
 	end
-	check("Takt: 48 Turbinen bei Volllast gedeckelt auf 30 MW", K.tick(fullPark(0), K.newRuntime(), 12, 1) == 60)
-	check("Takt: Kabel 1 hebt die Grenze auf 80 MW", K.tick(fullPark(1), K.newRuntime(), 12, 1) == 160)
-	check("Takt: Kabel 2 (200 MW) begrenzt nicht mehr: 48·3·0,84·2", near(K.tick(fullPark(2), K.newRuntime(), 12, 1), 48 * 3 * 0.84 * 2))
+	check("Takt: 48 Turbinen bei Volllast gedeckelt auf 30 MW", K.tick(fullPark(0), K.newRuntime(), env(12), 1) == 60)
+	check("Takt: Kabel 1 hebt die Grenze auf 80 MW", K.tick(fullPark(1), K.newRuntime(), env(12), 1) == 160)
+	check("Takt: Kabel 2 (200 MW) begrenzt nicht mehr: 48·3·0,84·2", near(K.tick(fullPark(2), K.newRuntime(), env(12), 1), 48 * 3 * 0.84 * 2))
 	local grid = S.default()
 	grid.money = 8000
 	check("Upgrade Kabel 8000", K.upgrade(grid, "cable") and grid.cable == 1 and grid.money == 0)
-	check("Takt: Sturm über Cut-out = 0", K.tick(S.default(), K.newRuntime(), 26, 1) == 0)
+	check("Takt: Sturm über Cut-out = 0", K.tick(S.default(), K.newRuntime(), env(26), 1) == 0)
 end
 
 print(fails == 0 and "ALL PASS" or ("FAILURES: " .. fails))

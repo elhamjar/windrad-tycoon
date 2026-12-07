@@ -133,4 +133,49 @@ WindConfig.ROTOR_VIEW_OWN = 400 -- studs: eigene Rotoren drehen bis zu dieser En
 WindConfig.ROTOR_VIEW_OTHER = 180 -- studs: fremde Plots nur in der Nähe
 WindConfig.ROTOR_MAX_SPINNING = 64 -- höchstens so viele Rotoren je Frame
 
+-- M5: Forschung (RESEARCH, Original Z. 424–436), ein Laborplatz, Dauer in Minuten Echtzeit (läuft offline weiter).
+-- Nur, was im Heimatpark wirkt: ohne crane (Onshore), storage (Batterie), h2 und Megaprojekte.
+-- Port: serial braucht recycle statt crane. value = Faktor bzw. Cut-out in m/s. Texte erscheinen im Spiel.
+export type Research = { id: string, name: string, desc: string, cost: number, min: number, value: number, req: string? }
+WindConfig.RESEARCH = {
+	{ id = "drones", name = "Inspection drones", desc = "Maintenance 25 % faster", cost = 15000, min = 2, value = 0.75 },
+	{ id = "recycle", name = "Recyclable rotor blades", desc = "Maintenance 20 % cheaper", cost = 40000, min = 4, value = 0.8 },
+	{ id = "pitch", name = "AI pitch control", desc = "+5 % output", cost = 80000, min = 5, value = 1.05 },
+	{ id = "grid", name = "HVDC technology", desc = "Grid connection +25 % capacity", cost = 500000, min = 10, value = 1.25 },
+	{ id = "storm", name = "Storm control", desc = "Turbines only shut down at 28 instead of 25 m/s", cost = 800000, min = 12, value = 28 },
+	{ id = "super", name = "Superconducting generators", desc = "+15 % output per turbine", cost = 2e6, min = 15, value = 1.15, req = "pitch" },
+	{ id = "serial", name = "Series production", desc = "All turbines 15 % cheaper", cost = 5e6, min = 20, value = 0.85, req = "recycle" },
+	{ id = "trade", name = "AI power trading", desc = "+8 % power revenue", cost = 1e7, min = 25, value = 1.08, req = "super" },
+} :: { Research }
+
+-- M5: Repowering (Prestige, Z. 898, 1007, 1514–1519)
+WindConfig.PRESTIGE_MIN = 1e7 -- earned in diesem Durchgang
+WindConfig.PRESTIGE_BONUS = 0.1 -- +10 % Einnahmen je Punkt; je Punkt auch +1 Know-how
+WindConfig.MAX_PRESTIGE = 1e6
+
+-- M5: Konzernzentrale (PERKS, Z. 521–545), Kosten in Know-how je Stufe. value = Wirkung je Stufe.
+-- Weggelassen: away (Entscheidung 5: Offline höchstens 8 h), boerse, vip, fabl (Systeme fehlen).
+export type Perk = { id: string, name: string, desc: string, cost: { number }, value: number, req: string? }
+local GROW_COST = table.create(300, 0)
+for i = 1, 300 do
+	GROW_COST[i] = math.round(10 * 1.35 ^ (i - 1))
+end
+WindConfig.PERKS = {
+	{ id = "akad", name = "Manager academy", desc = "Managers stay hired when repowering", cost = { 5 }, value = 1 },
+	{ id = "auto", name = "Autopilot", desc = "Repowers automatically once a run yields at least 50 % more points (min. 3), can be switched off", cost = { 12 }, value = 1, req = "akad" },
+	{ id = "cap", name = "Starting capital", desc = "Restart with 10,000 / 100,000 / 1M cr", cost = { 2, 6, 15 }, value = 1 },
+	{ id = "lab", name = "Research network", desc = "Research 25 % faster per level", cost = { 4, 10 }, value = 0.25 },
+	{ id = "modul", name = "Modular construction", desc = "Each further turbine costs only 18 % / 16 % more instead of 20 %", cost = { 8, 20 }, value = 0.02 },
+	{ id = "eff", name = "Operational excellence", desc = "+5 % income per level, forever", cost = { 5, 12, 25 }, value = 0.05 },
+	{ id = "svc", name = "Maintenance know-how", desc = "Maintenance and repairs 15 % cheaper per level", cost = { 3, 8 }, value = 0.15 },
+	{ id = "start", name = "Head start", desc = "After repowering, 3 / 6 turbines are already standing", cost = { 3, 8 }, value = 3 },
+	{ id = "netz", name = "Grid priority", desc = "After repowering, the grid connection starts at level 1 / 2", cost = { 5, 12 }, value = 1 },
+	{ id = "treue", name = "Loyalty bonus", desc = "The daily bonus is three times as large", cost = { 2 }, value = 3 },
+	{ id = "grow", name = "Corporate growth", desc = "Endless: +3 % income per level", cost = GROW_COST, value = 0.03 },
+	{ id = "gull", name = "Gull food", desc = "Golden gulls appear twice as often and bring three times as much", cost = { 3 }, value = 3 },
+} :: { Perk }
+WindConfig.START_CAP = { 500, 1e4, 1e5, 1e6 } -- Startgeld nach Repowering je Stufe von cap (0..3)
+WindConfig.AUTO_MIN_GAIN = 3 -- Autopilot: mindestens so viele neue Punkte …
+WindConfig.AUTO_RATIO = 0.5 -- … und mindestens 50 % der vorhandenen
+
 return WindConfig

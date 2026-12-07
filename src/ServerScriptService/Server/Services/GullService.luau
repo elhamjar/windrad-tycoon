@@ -106,10 +106,15 @@ function GullService.tryCatch(player: Player, model: Model)
 end
 
 local stepPlayer: (Player, number, (Player) -> boolean) -> () -- unten definiert (Möwe je Spieler setzen/entfernen)
+local isFast: (Player) -> boolean = function()
+	return false
+end
 
 -- isReady: Spieler hat einen geladenen Park. onCatch: Belohnung gutschreiben und melden.
-function GullService.init(isReady: (Player) -> boolean, onCatch: (Player) -> ())
+-- fast: Perk „Gull food“ (halber Abstand zwischen den Möwen).
+function GullService.init(isReady: (Player) -> boolean, onCatch: (Player) -> (), fast: (Player) -> boolean)
 	catchHandler = onCatch
+	isFast = fast
 	folder = Instance.new("Folder")
 	folder.Name = "Gulls"
 	folder.Parent = Workspace
@@ -146,7 +151,8 @@ function stepPlayer(player: Player, now: number, isReady: (Player) -> boolean)
 		local root = rootOf(player)
 		if root then
 			spawnFor(player, root)
-			nextAt[player] = now + WindConfig.GULL_MIN_S + rng:NextNumber() * (WindConfig.GULL_MAX_S - WindConfig.GULL_MIN_S)
+			nextAt[player] = now + (WindConfig.GULL_MIN_S + rng:NextNumber() * (WindConfig.GULL_MAX_S - WindConfig.GULL_MIN_S))
+				/ (if isFast(player) then 2 else 1)
 		end
 	end
 end

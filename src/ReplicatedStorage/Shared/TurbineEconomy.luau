@@ -26,15 +26,16 @@ end
 
 -- Preis der nächsten Turbine, wenn der Park schon `owned` Turbinen hat (wie turbineCost im Original:
 -- ein neuer Park startet mit 1 Turbine, die zweite kostet also turbineCost(1) = 400).
-function TurbineEconomy.turbineCost(owned: number): number
-	return math.round(WindConfig.BASE_COST * WindConfig.COST_GROWTH ^ (owned - 1))
+-- growth/mul: Perk modul und Forschung serial (Tech.costGrowth/costMul), sonst Normalpreis.
+function TurbineEconomy.turbineCost(owned: number, growth: number?, mul: number?): number
+	return math.round(WindConfig.BASE_COST * (growth or WindConfig.COST_GROWTH) ^ (owned - 1) * (mul or 1))
 end
 
 -- Summe für k weitere Turbinen (Kauf ×1/×10, costN im Original).
-function TurbineEconomy.costForCount(have: number, k: number): number
+function TurbineEconomy.costForCount(have: number, k: number, growth: number?, mul: number?): number
 	local total = 0
 	for i = 0, k - 1 do
-		total += TurbineEconomy.turbineCost(have + i)
+		total += TurbineEconomy.turbineCost(have + i, growth, mul)
 	end
 	return total
 end

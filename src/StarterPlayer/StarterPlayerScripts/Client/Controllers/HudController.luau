@@ -5,7 +5,10 @@
 -- Zeigt nur Server-Attribute an; Preise rechnet es mit denselben Shared-Formeln nach. Safe Insets: CoreUISafeInsets.
 -- M3: Zeile Tagesserie/Erfolge und Panel „Daily tasks“ (Attribut Quests als JSON, Collect → ClaimQuest).
 -- M4: Panel „Managers“ (MgrBuild/MgrRepair 0/1/2, Kosten, Saving/SavingTarget, MgrGoal/MgrLog) → ToggleManager/ToggleSaving.
+-- M5: Kaufpreise aus BuyCost1/BuyCost10/BuyCount10, MwPer/GridMw vom Server; Panel „Company“ (Repowering, Autopilot,
+-- Forschung, Konzernzentrale; Attribut Tech als JSON). Gamepad: Panel öffnen wählt den ersten aktiven Knopf, B schließt, Y = Company.
 
+local GuiService = game:GetService("GuiService")
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
@@ -64,6 +67,12 @@ local function fmt(n: number): string
 		return ("%.1fk"):format(n / 1e3)
 	end
 	return tostring(math.floor(n))
+end
+
+-- Höchstens eine Nachkommastelle, ganze Zahlen ohne
+local function dec1(n: number): string
+	local r = math.floor(n * 10 + 0.5) / 10
+	return if r % 1 == 0 then ("%d"):format(r) else ("%.1f"):format(r)
 end
 
 -- Kürzt auf höchstens n Zeichen, ohne ein UTF-8-Zeichen zu zerschneiden
@@ -148,6 +157,7 @@ local function scrollList(parent: Instance): ScrollingFrame
 	s.ScrollingDirection = Enum.ScrollingDirection.Y
 	s.CanvasSize = UDim2.new()
 	s.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	s.Selectable = false -- Gamepad wählt die Knöpfe darin, nicht die Liste selbst
 	s.Parent = parent
 	list(s, false)
 	return s
@@ -180,6 +190,51 @@ local function readQuests(): { Quest }
 		})
 	end
 	return out
+end
+
+type TechState = { done: { [string]: boolean }, cur: string, left: number, perks: { [string]: number } }
+
+-- Attribut Tech (JSON vom Server); leer oder kaputt → nichts erforscht, keine Perks
+local function readTech(): TechState
+	local out: TechState = { done = {}, cur = "", left = 0, perks = {} }
+	local raw = player:GetAttribute("Tech")
+	if type(raw) ~= "string" or raw == "" then
+		return out
+	end
+	local ok, data = pcall(HttpService.JSONDecode, HttpService, raw)
+	if not ok or type(data) ~= "table" then
+		return out
+	end
+	if type(data.done) == "table" then
+		for _, id in data.done do
+			if type(id) == "string" then
+				out.done[id] = true
+			end
+		end
+	end
+	out.cur = if type(data.cur) == "string" then data.cur else ""
+	out.left = math.max(0, tonumber(data.left) or 0)
+	if type(data.perks) == "table" then
+		for _, p in data.perks do
+			if type(p) == "table" and type(p.id) == "string" then
+				out.perks[p.id] = math.floor(tonumber(p.lvl) or 0)
+			end
+		end
+	end
+	return out
+end
+
+local researchNames: { [string]: string } = {}
+for _, r in WindConfig.RESEARCH do
+	researchNames[r.id] = r.name
+end
+local perkNames: { [string]: string } = {}
+local labValue = 0
+for _, p in WindConfig.PERKS do
+	perkNames[p.id] = p.name
+	if p.id == "lab" then
+		labValue = p.value
+	end
 end
 
 local function questText(q: Quest): string
@@ -357,36 +412,148 @@ function HudController.start()
 	managerStatus.TextWrapped = true
 	managerStatus.TextColor3 = Color3.fromRGB(190, 200, 225)
 
-	-- Umschalter unten im Kennzahlen-Panel nebeneinander: Aufgaben (mit Zähler für abholbare) und Manager
+	-- M5: Company-Panel (gleiche Lage wie das Manager-Panel): Repowering, Autopilot, Forschung, Konzernzentrale.
+	-- Zeilen wachsen mit dem Text (lange Beschreibungen auf schmalen Bildschirmen), mindestens TOUCH hoch.
+	local companyPanel = panel(gui)
+	companyPanel.Visible = false
+	local companyScroller = scrollList(companyPanel)
+	local companyOrder = 0
+	local function companyLabel(textSize: number): TextLabel
+		companyOrder += 1
+		local l = label(companyScroller, UDim2.new(1, -10, 0, 0), textSize)
+		l.LayoutOrder = companyOrder
+		l.AutomaticSize = Enum.AutomaticSize.Y
+		l.TextWrapped = true
+		return l
+	end
+	local function companyRow(onClick: () -> ()): (Frame, TextLabel, TextButton)
+		companyOrder += 1
+		local row = Instance.new("Frame")
+		row.LayoutOrder = companyOrder
+		row.Size = UDim2.new(1, -10, 0, TOUCH) -- Platz für den Scrollbalken
+		row.AutomaticSize = Enum.AutomaticSize.Y
+		row.BackgroundTransparency = 1
+		row.Parent = companyScroller
+		local info = label(row, UDim2.new(1, -130, 0, TOUCH), 15)
+		info.AutomaticSize = Enum.AutomaticSize.Y
+		info.TextWrapped = true
+		local b = button(row, 120, onClick)
+		b.AnchorPoint = Vector2.new(1, 0)
+		b.Position = UDim2.fromScale(1, 0)
+		return row, info, b
+	end
+
+	-- Repowering mit Bestätigung: erstes Tippen schärft den Knopf 6 s lang, zweites feuert
+	local repowerArmedUntil = 0
+	local render: () -> () -- unten definiert
+	local _, repowerInfo, repowerBtn = companyRow(function()
+		if num("RepowerGain") <= 0 then
+			return
+		end
+		if os.clock() < repowerArmedUntil then
+			repowerArmedUntil = 0
+			Remotes.event("Repower"):FireServer()
+		else
+			repowerArmedUntil = os.clock() + 6
+		end
+		render()
+	end)
+	local autoRow, autoInfo, autoBtn = companyRow(function()
+		Remotes.event("ToggleAutopilot"):FireServer()
+	end)
+	companyLabel(18).Text = "Research"
+	local researchRows: { { info: TextLabel, btn: TextButton } } = {}
+	for _, r in WindConfig.RESEARCH do
+		local _, info, btn = companyRow(function()
+			Remotes.event("StartResearch"):FireServer(r.id)
+		end)
+		table.insert(researchRows, { info = info, btn = btn })
+	end
+	local hqHeader = companyLabel(18)
+	local perkRows: { { info: TextLabel, btn: TextButton } } = {}
+	for _, p in WindConfig.PERKS do
+		local _, info, btn = companyRow(function()
+			Remotes.event("BuyPerk"):FireServer(p.id)
+		end)
+		table.insert(perkRows, { info = info, btn = btn })
+	end
+
+	local panels = { upgradesPanel, questPanel, managerPanel, companyPanel }
+	-- Panel umschalten, die anderen schließen. Mit Gamepad den ersten aktiven Knopf im Panel wählen.
+	local function showPanel(p: Frame?)
+		local open = p ~= nil and not p.Visible
+		for _, q in panels do
+			q.Visible = open and q == p
+		end
+		local sel = GuiService.SelectedObject
+		if p and open and string.match(UserInputService:GetLastInputType().Name, "^Gamepad%d") then
+			render() -- Farben aktuell, bevor „aktiv“ geprüft wird
+			local best: GuiObject?, fallback: GuiObject? = nil, nil
+			for _, d in p:GetDescendants() do
+				local parent = d.Parent
+				if d:IsA("TextButton") and parent and parent:IsA("GuiObject") and parent.Visible then
+					local y = d.AbsolutePosition.Y
+					if fallback == nil or y < fallback.AbsolutePosition.Y then
+						fallback = d
+					end
+					if d.BackgroundColor3 == BUTTON and (best == nil or y < best.AbsolutePosition.Y) then
+						best = d
+					end
+				end
+			end
+			GuiService.SelectedObject = best or fallback
+		elseif sel then
+			-- Auswahl lag in einem jetzt geschlossenen Panel (Umschalter/Kaufleiste bleiben gewählt)
+			for _, q in panels do
+				if not q.Visible and sel:IsDescendantOf(q) then
+					GuiService.SelectedObject = nil
+				end
+			end
+		end
+	end
+
+	-- Umschalter unten im Kennzahlen-Panel nebeneinander, je ein Drittel: Aufgaben (mit Zähler), Manager, Company
 	local toggleRow = Instance.new("Frame")
 	toggleRow.Size = UDim2.new(1, 0, 0, TOUCH_COMPACT)
 	toggleRow.BackgroundTransparency = 1
 	toggleRow.LayoutOrder = 10
 	toggleRow.Parent = stats
-	local questToggle = button(toggleRow, 0, function()
-		questPanel.Visible = not questPanel.Visible
-		upgradesPanel.Visible = false
-		managerPanel.Visible = false
-	end)
-	questToggle.Size = UDim2.new(0.5, -4, 1, 0)
-	questToggle.Text = "Daily tasks"
-	local managerToggle = button(toggleRow, 0, function()
-		managerPanel.Visible = not managerPanel.Visible
-		upgradesPanel.Visible = false
-		questPanel.Visible = false
-	end)
-	managerToggle.Size = UDim2.new(0.5, -4, 1, 0)
-	managerToggle.AnchorPoint = Vector2.new(1, 0)
-	managerToggle.Position = UDim2.fromScale(1, 0)
-	managerToggle.Text = "Managers"
-	local badge = label(questToggle, UDim2.fromOffset(26, 26), 16)
+	local toggles: { TextButton } = {}
+	local toggleTargets: { { text: string, target: Frame } } = {
+		{ text = "Tasks", target = questPanel },
+		{ text = "Managers", target = managerPanel },
+		{ text = "Company", target = companyPanel },
+	}
+	for i, entry in toggleTargets do
+		local t = button(toggleRow, 0, function()
+			showPanel(entry.target)
+		end)
+		t.Size = UDim2.new(1 / 3, -16 / 3, 1, 0)
+		t.AnchorPoint = Vector2.new((i - 1) / 2, 0)
+		t.Position = UDim2.fromScale((i - 1) / 2, 0)
+		t.Text = entry.text
+		-- Ein Drittel von 220 px: Schrift schrumpft bei Bedarf, bleibt aber lesbar
+		t.TextScaled = true
+		local limit = Instance.new("UITextSizeConstraint")
+		limit.MaxTextSize = 18
+		limit.MinTextSize = 12
+		limit.Parent = t
+		local pad = Instance.new("UIPadding")
+		pad.PaddingLeft, pad.PaddingRight = UDim.new(0, 4), UDim.new(0, 4)
+		pad.Parent = t
+		toggles[i] = t
+	end
+	local questToggle = toggles[1]
+	-- Zähler hängt über der Ecke, damit er den schmalen Knopftext nicht verdeckt
+	local badge = label(questToggle, UDim2.fromOffset(22, 22), 14)
 	badge.AnchorPoint = Vector2.new(1, 0)
-	badge.Position = UDim2.new(1, -6, 0, 6)
+	badge.Position = UDim2.new(1, 8, 0, -8)
+	badge.ZIndex = 2
 	badge.TextXAlignment = Enum.TextXAlignment.Center
 	badge.BackgroundColor3 = Color3.fromRGB(220, 50, 60)
 	badge.BackgroundTransparency = 0
 	badge.Visible = false
-	corner(badge, 13)
+	corner(badge, 11)
 
 	-- Kaufleiste: breit = eine Reihe unten Mitte; Touch oder schmal = 2×2 rechts über dem Sprungknopf,
 	-- damit links unten der Daumenstick frei bleibt.
@@ -408,9 +575,7 @@ function HudController.start()
 		Remotes.event("Repair"):FireServer()
 	end)
 	local upgrades = button(barFrame, 120, function()
-		upgradesPanel.Visible = not upgradesPanel.Visible
-		questPanel.Visible = false
-		managerPanel.Visible = false
+		showPanel(upgradesPanel)
 	end)
 	upgrades.Text = "Upgrades"
 	for i, b in { buyOne, buyTen, repair, upgrades } do
@@ -470,7 +635,8 @@ function HudController.start()
 			x, top, panelW2 = 8, 12 + stats.AbsoluteSize.Y + 8, math.min(420, width - 16)
 			bottom = if compact then height - JUMP_CLEARANCE - barH - 8 else height - TOUCH - 40
 		end
-		for p, h in { [questPanel] = questH, [managerPanel] = managerH } do
+		-- Company füllt die ganze verfügbare Höhe und scrollt
+		for p, h in { [questPanel] = questH, [managerPanel] = managerH, [companyPanel] = math.huge } do
 			p.AnchorPoint = Vector2.new(0, 0)
 			p.Position = UDim2.fromOffset(x, top)
 			p.Size = UDim2.fromOffset(panelW2, math.max(TOUCH + 16, math.min(h, bottom - top)))
@@ -480,7 +646,10 @@ function HudController.start()
 	stats:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout) -- Wetter-/Schiffszeile ändern die Höhe
 	layout()
 
-	local function render()
+	-- Forschungs-Restzeit: Server-Wert gewinnt, dazwischen zählt der Client herunter
+	local lastTechRaw: unknown, techAt = nil, os.clock()
+
+	function render()
 		local loaded = player:GetAttribute("DataLoaded") == true
 		local cash = num("Money")
 		local turbines = num("Turbines")
@@ -488,9 +657,10 @@ function HudController.start()
 		local w = if type(parkWind) == "number" then parkWind elseif type(globalWind) == "number" then globalWind else 0
 		money.Text = fmt(cash) .. " cr"
 		local perSecond = num("Income")
-		local gridCap = TurbineEconomy.gridMw(num("Cable")) * WindConfig.EUR_PER_MWS
+		local gridMw = num("GridMw")
+		local gridCap = gridMw * WindConfig.EUR_PER_MWS
 		income.Text = ("+%s cr/s"):format(if perSecond < 100 then ("%.1f"):format(perSecond) else fmt(perSecond))
-			.. (if perSecond > 0 and perSecond >= gridCap - 0.05 then "  Grid limit" else "")
+			.. (if gridMw > 0 and perSecond > 0 and perSecond >= gridCap - 0.05 then "  Grid limit" else "")
 		guest.Visible = player:GetAttribute("GuestMode") == true
 		wind.Text = ("Wind %.1f m/s"):format(w)
 		bar.Size = UDim2.fromScale(math.clamp(w / WindConfig.WIND_MAX, 0, 1), 1)
@@ -515,7 +685,7 @@ function HudController.start()
 			weather.TextColor3 = Color3.fromRGB(150, 160, 190)
 		elseif event == "storm" then
 			weather.Text = ("Storm! %d s – turbines stop above %d m/s, ships stay in port"):format(eventLeft,
-				WindConfig.CUT_OUT)
+				tonumber(player:GetAttribute("CutOut")) or WindConfig.CUT_OUT)
 			weather.TextColor3 = Color3.fromRGB(255, 120, 110)
 		elseif event == "calm" then
 			weather.Text = ("Calm – %d s"):format(eventLeft)
@@ -544,14 +714,16 @@ function HudController.start()
 		hint.Text = if not loaded then "Loading your wind park..." else HINTS[step] or ""
 		hint.Visible = hint.Text ~= ""
 
-		local room = WindConfig.MAX_TURBINES - turbines
-		local cost1 = if room > 0 then TurbineEconomy.costForCount(turbines, 1) else 0
-		buyOne.Text = if room > 0 then "Buy\n" .. fmt(cost1) else "Park full"
-		setEnabled(buyOne, loaded and room > 0 and cash >= cost1)
-		local n = math.min(10, room)
-		local cost10 = if n > 0 then TurbineEconomy.costForCount(turbines, n) else 0
-		buyTen.Text = if n > 0 then ("Buy x%d\n%s"):format(n, fmt(cost10)) else "Park full"
-		setEnabled(buyTen, loaded and n > 0 and cash >= cost10)
+		-- Preise rechnet der Server (Forschung/Perks); fehlt ein Attribut, gilt es als nicht kaufbar statt gratis
+		local function attrCost(name: string): number
+			local v = player:GetAttribute(name)
+			return if type(v) == "number" then v else -1
+		end
+		local cost1, cost10 = attrCost("BuyCost1"), attrCost("BuyCost10")
+		buyOne.Text = if cost1 >= 0 then "Buy\n" .. fmt(cost1) else "Park full"
+		setEnabled(buyOne, loaded and cost1 >= 0 and cash >= cost1)
+		buyTen.Text = if cost10 >= 0 then ("Buy x%d\n%s"):format(math.floor(num("BuyCount10")), fmt(cost10)) else "Park full"
+		setEnabled(buyTen, loaded and cost10 >= 0 and cash >= cost10)
 
 		-- Reparieren geht auch bei belegten Schiffen (Auftrag wartet); den Fortschritt zeigt die Schiffszeile
 		local repairCost = num("RepairCost")
@@ -562,9 +734,9 @@ function HudController.start()
 		local levels: { [string]: number } = { rotor = num("Rotor"), gen = gen, tower = num("Tower"), cable = num("Cable") }
 		local effect: { [string]: string } = {
 			rotor = ("full power at %g m/s"):format(WindConfig.ROTOR_RATED[levels.rotor + 1] or 0),
-			gen = ("%d MW per turbine"):format(TurbineEconomy.ratedMw(gen)),
+			gen = ("%s MW per turbine"):format(dec1(num("MwPer"))),
 			tower = ("+%d%% wind at the hub"):format(levels.tower * WindConfig.TOWER_WIND_PER_LVL * 100),
-			cable = ("park sells up to %d MW"):format(TurbineEconomy.gridMw(levels.cable)),
+			cable = ("park sells up to %s MW"):format(dec1(gridMw)),
 		}
 		for _, entry in UPGRADES do
 			local row = upgradeRows[entry.kind]
@@ -593,8 +765,10 @@ function HudController.start()
 			else "Contract\n" .. fmt(WindConfig.CONTRACT_COST)
 		setEnabled(contractBuy, loaded and (active or cash >= WindConfig.CONTRACT_COST))
 
-		streak.Text = ("Day streak: %d · Achievements %d/%d (+%d %% income)"):format(math.floor(num("Streak")),
-			math.floor(num("Achievements")), math.floor(num("AchTotal")), math.floor(num("Bonus")))
+		local prestige = math.floor(num("Prestige"))
+		streak.Text = ("Day streak: %d · Achievements %d/%d · Repowered ×%d · Income +%d %%"):format(
+			math.floor(num("Streak")), math.floor(num("Achievements")), math.floor(num("AchTotal")), prestige,
+			math.floor(num("Bonus")))
 
 		local quests = readQuests()
 		local ready = 0
@@ -655,11 +829,107 @@ function HudController.start()
 		end
 		managerStatus.Text = table.concat(lines, "\n")
 		managerStatus.Visible = #lines > 0
+
+		-- M5: Company-Panel
+		local gain = math.floor(num("RepowerGain"))
+		repowerInfo.Text = if gain > 0
+			then "Repowering resets park, money, upgrades and managers. You keep research, achievements, perks and know-how."
+			else ("Repowering: +%d points now (each +%d %% income and +1 know-how). Possible from %s earned this run (now %s).")
+				:format(gain, math.floor(WindConfig.PRESTIGE_BONUS * 100 + 0.5), fmt(WindConfig.PRESTIGE_MIN), fmt(num("Earned")))
+		local armed = gain > 0 and os.clock() < repowerArmedUntil
+		repowerBtn.Text = if armed then ("Tap again\n(+%d)"):format(gain)
+			elseif gain > 0 then ("Repower\n+%d"):format(gain)
+			else "Repower"
+		setEnabled(repowerBtn, loaded and gain > 0)
+
+		local techRaw = player:GetAttribute("Tech")
+		if techRaw ~= lastTechRaw then
+			lastTechRaw, techAt = techRaw, os.clock()
+		end
+		local tech = readTech()
+		local autoOn = player:GetAttribute("Autopilot") == true
+		autoRow.Visible = (tech.perks.auto or 0) >= 1
+		autoInfo.Text = ("Autopilot: %s – repowers at %d points"):format(if autoOn then "ON" else "OFF",
+			math.max(WindConfig.AUTO_MIN_GAIN, math.ceil(prestige * WindConfig.AUTO_RATIO)))
+		autoBtn.Text = if autoOn then "Turn off" else "Turn on"
+		setEnabled(autoBtn, loaded)
+
+		local labFactor = math.max(0, 1 - labValue * (tech.perks.lab or 0))
+		local researchLeft = math.max(0, tech.left - (os.clock() - techAt))
+		for i, r in WindConfig.RESEARCH do
+			local row = researchRows[i]
+			row.info.Text = ("%s\n%s\n%s cr · %s min"):format(r.name, r.desc, fmt(r.cost), dec1(r.min * labFactor))
+			local enabled = false
+			if tech.done[r.id] then
+				row.btn.Text = "Done ✓"
+			elseif tech.cur == r.id then
+				local s = math.ceil(researchLeft)
+				row.btn.Text = ("%d:%02d"):format(s // 60, s % 60)
+			elseif r.req and not tech.done[r.req] then
+				row.btn.Text = "Needs\n" .. (researchNames[r.req] or r.req)
+			elseif tech.cur ~= "" then
+				row.btn.Text = "Lab busy"
+			else
+				row.btn.Text = "Start"
+				enabled = loaded and cash >= r.cost
+			end
+			setEnabled(row.btn, enabled)
+		end
+
+		local knowHow = math.floor(num("KnowHow"))
+		hqHeader.Text = ("Headquarters · ★ %d know-how"):format(knowHow)
+		for i, p in WindConfig.PERKS do
+			local row = perkRows[i]
+			local lvl, maxLvl = tech.perks[p.id] or 0, #p.cost
+			-- Endlos-Perks (grow, 300 Stufen) ohne „/max“
+			local levelText = if maxLvl > 10 then ("level %d"):format(lvl) else ("level %d/%d"):format(lvl, maxLvl)
+			row.info.Text = ("%s (%s)\n%s"):format(p.name, levelText, p.desc)
+			local nextCost = p.cost[lvl + 1]
+			local enabled = false
+			if nextCost == nil then
+				row.btn.Text = "Max"
+			elseif p.req and (tech.perks[p.req] or 0) < 1 then
+				row.btn.Text = "Needs\n" .. (perkNames[p.req] or p.req)
+			else
+				row.btn.Text = ("Buy ★%d"):format(nextCost)
+				enabled = loaded and knowHow >= nextCost
+			end
+			setEnabled(row.btn, enabled)
+		end
 	end
 
 	player.AttributeChanged:Connect(render)
 	Workspace.AttributeChanged:Connect(render) -- Wind, Hour, Price, Event, Forecast …
 	render()
+	-- Forschungs-Countdown und Repower-Bestätigung (6 s) laufen auch ohne Attributänderung weiter
+	task.spawn(function()
+		while true do
+			task.wait(1)
+			if companyPanel.Visible then
+				render()
+			end
+		end
+	end)
+
+	-- Gamepad: B schließt offene Panels, Y schaltet das Company-Panel um
+	UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
+		local sel = GuiService.SelectedObject
+		-- B in der HUD-Auswahl gilt als verarbeitet; trotzdem schließen, sonst nur bei freiem Input
+		if gameProcessed and not (sel and sel:IsDescendantOf(gui)) then
+			return
+		end
+		if input.KeyCode == Enum.KeyCode.ButtonB then
+			for _, q in panels do
+				if q.Visible then
+					showPanel(nil)
+					GuiService.SelectedObject = nil
+					break
+				end
+			end
+		elseif input.KeyCode == Enum.KeyCode.ButtonY then
+			showPanel(companyPanel)
+		end
+	end)
 
 	local toastId = 0
 	Remotes.event("Notify").OnClientEvent:Connect(function(message: unknown)

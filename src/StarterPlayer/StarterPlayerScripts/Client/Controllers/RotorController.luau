@@ -73,7 +73,7 @@ function RotorController.start()
 						-- Wind am Park des Besitzers: geschützte Parks drehen im Sturm weiter
 						local parkWind = owner:GetAttribute("ParkWind")
 						pf = PowerCurve.turbinePf(if type(parkWind) == "number" then parkWind else globalWind, tonumber(owner:GetAttribute("Rotor")) or 0,
-							tonumber(owner:GetAttribute("Tower")) or 0)
+							tonumber(owner:GetAttribute("Tower")) or 0, tonumber(owner:GetAttribute("CutOut")))
 						pfByOwner[owner] = pf
 					end
 					if pf > 0 then

@@ -14,6 +14,7 @@ Shared.Config = { WindConfig = __mods.WindConfig }
 local C = __mods.WindConfig
 __mods.PowerCurve = __loaders.PowerCurve()
 __mods.TurbineEconomy = __loaders.TurbineEconomy()
+__mods.Tech = __loaders.Tech()
 __mods.WindSchema = __loaders.WindSchema()
 __mods.GoalsLogic = __loaders.GoalsLogic()
 __mods.ParkLogic = __loaders.ParkLogic()
@@ -193,7 +194,7 @@ end
 
 -- Schema v4
 do
-	check("Schema Version 4", S.VERSION == 4)
+	check("Schema Version ≥ 4", S.VERSION >= 4)
 	local old = S.sanitize({ version = 3, ships = 2, stats = { gulls = 3 } })
 	check("v3-Stand: Standardwerte für M4", old.ships == 2 and old.stats.gulls == 3 and old.mgr.build == 0
 		and not old.saving.on and old.avgEps == 0)

@@ -13,6 +13,7 @@ local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local WindConfig = require(Shared.Config.WindConfig)
 local PowerCurve = require(Shared.PowerCurve)
 local TurbineEconomy = require(Shared.TurbineEconomy)
+local Tech = require(Shared.Tech)
 local GoalsLogic = require(script.Parent.GoalsLogic)
 local WindSchema = require(script.Parent.WindSchema)
 
@@ -55,7 +56,7 @@ function ParkLogic.buyQuote(data: Data, count: number): (number, number)
 	if n <= 0 then
 		return 0, 0
 	end
-	return n, TurbineEconomy.costForCount(#data.turbines, n)
+	return n, TurbineEconomy.costForCount(#data.turbines, n, Tech.costGrowth(data), Tech.costMul(data))
 end
 
 function ParkLogic.buy(data: Data, count: number): (boolean, string)
@@ -77,7 +78,7 @@ end
 -- Reicht das Geld nicht und läuft nichts mehr (kein Auftrag offen), greift die Notreparatur.
 -- nil = nichts zu tun.
 function ParkLogic.repairQuote(data: Data, rt: Runtime): (number?, number)
-	local mw = TurbineEconomy.ratedMw(data.gen)
+	local mw = Tech.maintMw(data, data.gen) -- Preisgrundlage inkl. Rabatte
 	local best, bestKey = nil, math.huge
 	for i, t in data.turbines do
 		if not rt.jobs[i] and (t.down or t.cond < 100) then
@@ -105,7 +106,7 @@ end
 local function queueJob(data: Data, rt: Runtime, index: number, price: number)
 	local t = data.turbines[index]
 	data.money -= price
-	rt.jobs[index] = { left = TurbineEconomy.repairTime(t.cond, t.down), active = false }
+	rt.jobs[index] = { left = TurbineEconomy.repairTime(t.cond, t.down) * Tech.timeMul(data), active = false }
 end
 ParkLogic.queueJob = queueJob -- für den Werkstattleiter (ManagerLogic); Geld prüft der Aufrufer
 
@@ -254,13 +255,14 @@ end
 
 -- Ein Takt: liefert den Ertrag je Sekunde (für das HUD) und die im Sturm ausgefallenen Turbinen.
 function ParkLogic.tick(data: Data, rt: Runtime, env: Env, dt: number): (number, { number })
-	local mw = TurbineEconomy.ratedMw(data.gen)
+	local mw = Tech.mw(data, data.gen)
+	local maintMw = Tech.maintMw(data, data.gen)
 
 	-- Vertrag stellt Aufträge ein (mit Aufpreis, nur wenn das Geld reicht), dann bekommen wartende Aufträge Schiffe
 	if data.contract and data.contractOn then
 		for i, t in data.turbines do
 			if not rt.jobs[i] and (t.down or t.cond < WindConfig.CONTRACT_AT) then
-				local price = math.ceil(TurbineEconomy.maintCost(t.cond, t.down, mw) * WindConfig.CONTRACT_FEE)
+				local price = math.ceil(TurbineEconomy.maintCost(t.cond, t.down, maintMw) * WindConfig.CONTRACT_FEE)
 				if data.money >= price then
 					queueJob(data, rt, i, price)
 				end
@@ -284,14 +286,14 @@ function ParkLogic.tick(data: Data, rt: Runtime, env: Env, dt: number): (number,
 		end
 	end
 
-	local pf = PowerCurve.turbinePf(env.wind, data.rotor, data.tower)
+	local pf = PowerCurve.turbinePf(env.wind, data.rotor, data.tower, Tech.cutOut(data))
 	local view = table.clone(data.turbines)
 	for i, job in rt.jobs do
 		if job.active then
 			view[i] = { cond = 0, down = true } -- in Arbeit: steht
 		end
 	end
-	local perSecond = TurbineEconomy.parkIncome(view, mw, pf, TurbineEconomy.gridMw(data.cable)) * env.price
+	local perSecond = TurbineEconomy.parkIncome(view, mw, pf, Tech.gridMw(data, data.cable)) * env.price
 		* GoalsLogic.bonus(data)
 	data.money += perSecond * dt
 	data.earned += perSecond * dt

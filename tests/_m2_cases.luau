@@ -27,6 +27,7 @@ Shared.Config = { WindConfig = __mods.WindConfig }
 local C = __mods.WindConfig
 __mods.PowerCurve = __loaders.PowerCurve()
 __mods.TurbineEconomy = __loaders.TurbineEconomy()
+__mods.Tech = __loaders.Tech()
 __mods.WindSchema = __loaders.WindSchema()
 local E = __mods.TurbineEconomy
 local S = __mods.WindSchema

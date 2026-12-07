@@ -5,12 +5,14 @@
 -- * Darstellung: Turbinen-Modelle im Plot, Spieler-Attribute fürs HUD
 -- Aktionen gehen erst, wenn der Spielstand geladen ist (Park existiert erst dann).
 
+local AnalyticsService = game:GetService("AnalyticsService")
 local HttpService = game:GetService("HttpService") -- nur JSONEncode, braucht kein HttpEnabled
 
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local WindConfig = require(Shared.Config.WindConfig)
 local PlotLayout = require(Shared.PlotLayout)
 local Remotes = require(Shared.Remotes)
+local Tech = require(Shared.Tech)
 local TurbineEconomy = require(Shared.TurbineEconomy)
 
 local DataService = require(script.Parent.DataService)
@@ -20,6 +22,7 @@ local ManagerLogic = require(script.Parent.ManagerLogic)
 local ParkLogic = require(script.Parent.ParkLogic)
 local PlotService = require(script.Parent.PlotService)
 local RateLimiter = require(script.Parent.RateLimiter)
+local TechLogic = require(script.Parent.TechLogic)
 local TurbineBuilder = require(script.Parent.TurbineBuilder)
 local WeatherService = require(script.Parent.WeatherService)
 local WindSchema = require(script.Parent.WindSchema)
@@ -113,6 +116,46 @@ local function publish(player: Player, park: Park)
 	setAttr(player, "MgrGoal", park.mgrGoal)
 	setAttr(player, "Saving", data.saving.on)
 	setAttr(player, "SavingTarget", math.floor(data.saving.target))
+	-- M5: Preise und Werte mit Forschung/Perks (der Client rechnet sie nicht nach)
+	local _, cost1 = ParkLogic.buyQuote(data, 1)
+	local n10, cost10 = ParkLogic.buyQuote(data, 10)
+	setAttr(player, "BuyCost1", if n10 > 0 then cost1 else -1)
+	setAttr(player, "BuyCost10", if n10 > 0 then cost10 else -1)
+	setAttr(player, "BuyCount10", n10)
+	setAttr(player, "MwPer", Tech.mw(data, data.gen))
+	setAttr(player, "GridMw", Tech.gridMw(data, data.cable))
+	setAttr(player, "CutOut", Tech.cutOut(data))
+	setAttr(player, "Prestige", data.prestige)
+	setAttr(player, "KnowHow", data.kh)
+	setAttr(player, "RepowerGain", Tech.prestigeGain(data.earned))
+	setAttr(player, "Earned", math.floor(data.earned))
+	setAttr(player, "Autopilot", data.autoOn)
+	setAttr(player, "Tech", HttpService:JSONEncode(TechLogic.view(data, os.time())))
+end
+
+-- Sitzungsdaten für den Soft-Launch (Abnahme M5); Analytics darf das Spiel nie stören.
+local function logEvent(player: Player, name: string, value: number?)
+	pcall(function()
+		AnalyticsService:LogCustomEvent(player, name, value)
+	end)
+end
+
+-- Repowering ausführen (Knopf oder Autopilot): Spielstand zurücksetzen, Park-Laufzeit und Modelle neu.
+local function repower(player: Player, park: Park, auto: boolean): (boolean, string)
+	local ok, message, gain = TechLogic.repower(park.data)
+	if not ok then
+		return false, message
+	end
+	for _, model in park.models do
+		model:Destroy()
+	end
+	park.models, park.rt = {}, ParkLogic.newRuntime()
+	park.income, park.mgrLog, park.mgrGoal = 0, "", ""
+	Remotes.event("Notify"):FireClient(player, ("%sRepowering complete: +%d points, now +%d %% income · +%d know-how")
+		:format(if auto then "Autopilot: " else "", gain, math.round(park.data.prestige * WindConfig.PRESTIGE_BONUS * 100), gain),
+		"success")
+	logEvent(player, if auto then "RepowerAuto" else "Repower", gain)
+	return true, ""
 end
 
 -- Neuer UTC-Tag (Aufgaben, Tagesbonus) und neue Erfolge, mit Meldung. Bei jedem Laden und in jedem Takt.
@@ -125,6 +168,14 @@ local function checkGoals(player: Player, park: Park)
 	for _, name in GoalsLogic.checkAch(park.data) do
 		Remotes.event("Notify"):FireClient(player,
 			("Achievement unlocked: %s (+%d %% income)"):format(name, math.round(WindConfig.ACH_BONUS * 100)), "success")
+	end
+	local research = TechLogic.finishResearch(park.data, os.time())
+	if research then
+		Remotes.event("Notify"):FireClient(player, ("Research complete: %s"):format(research), "success")
+		logEvent(player, "ResearchDone")
+	end
+	if TechLogic.autoDue(park.data) then
+		repower(player, park, true)
 	end
 end
 
@@ -294,6 +345,60 @@ function ParkService.init()
 		reply(player, ParkLogic.toggleSaving(park.data))
 	end)
 
+	local researchLimiter = RateLimiter.new(4, 2)
+	Remotes.event("StartResearch").OnServerEvent:Connect(function(player: Player, id: unknown)
+		if not researchLimiter:allow(player) then
+			return
+		end
+		if type(id) ~= "string" or Tech.RESEARCH[id] == nil then
+			return
+		end
+		local park = parks[player]
+		if not park then
+			return
+		end
+		reply(player, TechLogic.startResearch(park.data, id, os.time()))
+	end)
+
+	local perkLimiter = RateLimiter.new(4, 2)
+	Remotes.event("BuyPerk").OnServerEvent:Connect(function(player: Player, id: unknown)
+		if not perkLimiter:allow(player) then
+			return
+		end
+		if type(id) ~= "string" or Tech.PERKS[id] == nil then
+			return
+		end
+		local park = parks[player]
+		if not park then
+			return
+		end
+		reply(player, TechLogic.buyPerk(park.data, id))
+	end)
+
+	local repowerLimiter = RateLimiter.new(2, 0.2) -- seltene Aktion; Bestätigung macht der Client
+	Remotes.event("Repower").OnServerEvent:Connect(function(player: Player)
+		if not repowerLimiter:allow(player) then
+			return
+		end
+		local park = parks[player]
+		if not park then
+			return
+		end
+		reply(player, repower(player, park, false))
+	end)
+
+	local autoLimiter = RateLimiter.new(4, 2)
+	Remotes.event("ToggleAutopilot").OnServerEvent:Connect(function(player: Player)
+		if not autoLimiter:allow(player) then
+			return
+		end
+		local park = parks[player]
+		if not park then
+			return
+		end
+		reply(player, TechLogic.toggleAutopilot(park.data))
+	end)
+
 	GullService.init(function(player: Player)
 		return parks[player] ~= nil
 	end, function(player: Player)
@@ -303,6 +408,9 @@ function ParkService.init()
 			Remotes.event("Notify"):FireClient(player, ("Golden gull caught: +%d cr"):format(reward), "success")
 			refresh(player, park)
 		end
+	end, function(player: Player)
+		local park = parks[player]
+		return park ~= nil and Tech.perk(park.data, "gull") > 0
 	end)
 
 	local EVENT_TEXT = {

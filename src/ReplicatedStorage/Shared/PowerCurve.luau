@@ -23,9 +23,10 @@ function PowerCurve.hubWind(wind: number, towerLvl: number): number
 end
 
 -- Leistungsfaktor einer Turbine des Spielers: Nabenwind nach Turm, Nennwind nach Rotor-Stufe (parkPF im Original).
-function PowerCurve.turbinePf(wind: number, rotorLvl: number, towerLvl: number): number
+-- cutOut: Forschung storm (Tech.cutOut), sonst CUT_OUT.
+function PowerCurve.turbinePf(wind: number, rotorLvl: number, towerLvl: number, cutOut: number?): number
 	local rated = WindConfig.ROTOR_RATED[math.clamp(math.floor(rotorLvl), 0, #WindConfig.ROTOR_RATED - 1) + 1]
-	return PowerCurve.powerFactor(PowerCurve.hubWind(wind, towerLvl), rated)
+	return PowerCurve.powerFactor(PowerCurve.hubWind(wind, towerLvl), rated, nil, cutOut)
 end
 
 -- Parkeffekt: Turbinen nehmen sich gegenseitig Wind (Anteil Verlust bei n Turbinen).

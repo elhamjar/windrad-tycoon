@@ -8,7 +8,7 @@
 
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local WindConfig = require(Shared.Config.WindConfig)
-local TurbineEconomy = require(Shared.TurbineEconomy)
+local Tech = require(Shared.Tech)
 local WindSchema = require(script.Parent.WindSchema)
 
 type Data = WindSchema.Data
@@ -26,14 +26,14 @@ function GoalsLogic.achCount(data: Data): number
 	return n
 end
 
--- Einnahmen-Faktor aus Erfolgen (Original bonus(), nur der Erfolgsteil).
+-- Einnahmen-Faktor (Original bonus()): Erfolge × Prestige, Perks eff/grow, Forschung pitch/trade (Tech.incomeMul).
 function GoalsLogic.bonus(data: Data): number
-	return 1 + WindConfig.ACH_BONUS * GoalsLogic.achCount(data)
+	return (1 + WindConfig.ACH_BONUS * GoalsLogic.achCount(data)) * Tech.incomeMul(data)
 end
 
 -- Typische Einnahmen je s (typicalEps): Nennleistung bei TYPICAL_LOAD, ohne Tagespreis und Wetter.
 function GoalsLogic.typicalEps(data: Data): number
-	return #data.turbines * TurbineEconomy.ratedMw(data.gen) * WindConfig.EUR_PER_MWS * WindConfig.TYPICAL_LOAD
+	return #data.turbines * Tech.mw(data, data.gen) * WindConfig.EUR_PER_MWS * WindConfig.TYPICAL_LOAD
 		* GoalsLogic.bonus(data)
 end
 
@@ -122,6 +122,18 @@ function GoalsLogic.progress(data: Data, q: Quest): number
 	return math.clamp(QUESTS[q.kind].get(data) - q.base, 0, q.need)
 end
 
+-- Führt reset() aus und hält dabei den Fortschritt der Tagesaufgaben (Repowering, Original Z. 1516/1521).
+function GoalsLogic.keepProgress(data: Data, reset: () -> ())
+	local prog = {}
+	for i, q in data.quests.list do
+		prog[i] = GoalsLogic.progress(data, q)
+	end
+	reset()
+	for i, q in data.quests.list do
+		q.base = QUESTS[q.kind].get(data) - prog[i]
+	end
+end
+
 -- Drei zufällige Aufgaben (Original makeQuests). Reihenfolge der Arten fest, dann mit rng gemischt.
 function GoalsLogic.makeQuests(data: Data, rng: Random): { Quest }
 	local kinds: { string } = {}
@@ -157,7 +169,8 @@ function GoalsLogic.daily(data: Data, now: number, rng: Random): number?
 	data.daily.streak = if data.daily.day == day - 1 then data.daily.streak + 1 else 1
 	data.daily.day = day
 	local gift = math.round(math.max(WindConfig.DAILY_MIN, GoalsLogic.typicalEps(data) * WindConfig.DAILY_S)
-		* math.min(data.daily.streak, WindConfig.DAILY_MAX_STREAK))
+		* math.min(data.daily.streak, WindConfig.DAILY_MAX_STREAK)
+		* (if Tech.perk(data, "treue") > 0 then Tech.PERKS.treue.value else 1))
 	data.money += gift
 	return gift
 end
@@ -192,7 +205,8 @@ end
 
 -- Goldmöwe gefangen (Original Z. 1616). Ob sie existiert und nah genug ist, prüft der Aufrufer vorher.
 function GoalsLogic.catchGull(data: Data): number
-	local reward = math.round(math.max(WindConfig.GULL_MIN, GoalsLogic.typicalEps(data) * WindConfig.GULL_S))
+	local reward = math.round(math.max(WindConfig.GULL_MIN, GoalsLogic.typicalEps(data) * WindConfig.GULL_S)
+		* (if Tech.perk(data, "gull") > 0 then Tech.PERKS.gull.value else 1))
 	data.money += reward
 	data.stats.gulls += 1
 	return reward

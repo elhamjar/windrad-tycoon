@@ -18,6 +18,9 @@ export type Quest = { kind: string, base: number, need: number, reward: number, 
 
 export type Stats = { repairs: number, gulls: number, storms: number, quests: number }
 
+-- Laufende Forschung: fertig ab Unix-Zeit untilAt (os.time), läuft also auch offline weiter
+export type ResearchJob = { id: string, untilAt: number }
+
 export type Data = {
 	version: number,
 	money: number,
@@ -39,12 +42,17 @@ export type Data = {
 	mgr: { build: number, repair: number }, -- 0 nicht eingestellt, 1 an, 2 pausiert
 	saving: { on: boolean, target: number }, -- Sparmodus: Manager geben nur money − target aus
 	avgEps: number, -- gleitender Durchschnitt der Einnahmen je s (Grundlage des Offline-Ertrags)
+	research: { done: { [string]: boolean }, cur: ResearchJob? }, -- bleibt beim Repowering
+	prestige: number, -- Repowering-Punkte (je +10 % Einnahmen)
+	kh: number, -- Know-how für die Konzernzentrale
+	perk: { [string]: number }, -- Perk-Stufen (nur bekannte IDs)
+	autoOn: boolean, -- Autopilot eingeschaltet (wirkt nur mit Perk auto)
 	lock: Lock?,
 }
 
 local WindSchema = {}
 
-WindSchema.VERSION = 4 -- 2: ships, contract, contractOn (M2); 3: daily, quests, stats, ach (M3); 4: mgr, saving, avgEps (M4)
+WindSchema.VERSION = 5 -- 2: ships, contract, contractOn (M2); 3: daily, quests, stats, ach (M3); 4: mgr, saving, avgEps (M4); 5: research, prestige, kh, perk, autoOn (M5)
 -- Gültige IDs; die Regeln dazu stehen in GoalsLogic (prüft dort, dass beide Listen passen)
 WindSchema.QUEST_KINDS = { "build", "earn", "maint", "gull" }
 WindSchema.ACH_IDS = { "t10", "full", "e6", "e8", "gull", "week", "storm", "fleet", "max", "quest" }
@@ -93,6 +101,11 @@ function WindSchema.default(): Data
 		mgr = { build = 0, repair = 0 },
 		saving = { on = false, target = 0 },
 		avgEps = 0,
+		research = { done = {}, cur = nil },
+		prestige = 0,
+		kh = 0,
+		perk = {},
+		autoOn = false,
 		lock = nil,
 	}
 end
@@ -131,7 +144,7 @@ function WindSchema.sanitize(raw: any): Data
 			if type(q) == "table" and table.find(WindSchema.QUEST_KINDS, q.kind) then
 				table.insert(data.quests.list, {
 					kind = q.kind,
-					base = numOr(q.base, 0, MAX_MONEY, 0),
+					base = numOr(q.base, -MAX_MONEY, MAX_MONEY, 0), -- nach Repowering negativ (Fortschritt bleibt)
 					need = math.max(1, intOr(q.need, MAX_MONEY)),
 					reward = numOr(q.reward, 0, MAX_MONEY, 0),
 					claimed = q.claimed == true,
@@ -157,6 +170,31 @@ function WindSchema.sanitize(raw: any): Data
 	local saving = if type(source.saving) == "table" then source.saving else {}
 	data.saving = { on = saving.on == true, target = numOr(saving.target, 0, WindConfig.SAVING_MAX, 0) }
 	data.avgEps = numOr(source.avgEps, 0, MAX_MONEY, 0)
+	local research = if type(source.research) == "table" then source.research else {}
+	local done = if type(research.done) == "table" then research.done else {}
+	for _, r in WindConfig.RESEARCH do
+		if done[r.id] == true then
+			data.research.done[r.id] = true
+		end
+	end
+	local cur = research.cur
+	if type(cur) == "table" and type(cur.id) == "string" and not data.research.done[cur.id] then
+		for _, r in WindConfig.RESEARCH do
+			if r.id == cur.id then
+				data.research.cur = { id = r.id, untilAt = intOr(cur.untilAt, MAX_TIME) }
+			end
+		end
+	end
+	data.prestige = intOr(source.prestige, WindConfig.MAX_PRESTIGE)
+	data.kh = intOr(source.kh, MAX_COUNT)
+	local perk = if type(source.perk) == "table" then source.perk else {}
+	for _, p in WindConfig.PERKS do
+		local lvl = intOr(perk[p.id], #p.cost)
+		if lvl > 0 then
+			data.perk[p.id] = lvl
+		end
+	end
+	data.autoOn = source.autoOn == true
 	if type(source.turbines) == "table" then
 		local list: { Turbine } = {}
 		for _, t in ipairs(source.turbines) do

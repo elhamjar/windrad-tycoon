@@ -8,6 +8,7 @@ local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local WindConfig = require(Shared.Config.WindConfig)
 local PowerCurve = require(Shared.PowerCurve)
 local TurbineEconomy = require(Shared.TurbineEconomy)
+local Tech = require(Shared.Tech)
 local GoalsLogic = require(script.Parent.GoalsLogic)
 local ParkLogic = require(script.Parent.ParkLogic)
 local WindSchema = require(script.Parent.WindSchema)
@@ -31,9 +32,9 @@ local ManagerLogic = {}
 function ManagerLogic.candidates(data: Data): { Candidate }
 	local out: { Candidate } = {}
 	local n = #data.turbines
-	local mw = TurbineEconomy.ratedMw(data.gen)
+	local mw = Tech.mw(data, data.gen)
 	local v = WindConfig.TYPICAL_LOAD * WindConfig.EUR_PER_MWS * GoalsLogic.bonus(data)
-	local cap = TurbineEconomy.gridMw(data.cable)
+	local cap = Tech.gridMw(data, data.cable)
 	local e = n * mw * v
 	local function level(name: string, kind: TurbineEconomy.UpgradeKind, gain: number)
 		local cost = TurbineEconomy.upgradeCost(kind, data[kind])
@@ -49,7 +50,7 @@ function ManagerLogic.candidates(data: Data): { Candidate }
 		level("Grid connection", "cable", e)
 	end
 	if n < WindConfig.MAX_TURBINES and (n + 1) * mw <= cap then
-		table.insert(out, { name = "Turbine", cost = TurbineEconomy.turbineCost(n), gain = mw * v * (1 - PowerCurve.wakeLoss(n + 1)),
+		table.insert(out, { name = "Turbine", cost = TurbineEconomy.turbineCost(n, Tech.costGrowth(data), Tech.costMul(data)), gain = mw * v * (1 - PowerCurve.wakeLoss(n + 1)),
 			buy = function()
 				table.insert(data.turbines, { cond = 100, down = false })
 			end })
@@ -116,7 +117,7 @@ function ManagerLogic.run(data: Data, rt: ParkLogic.Runtime, ctx: Ctx): (string?
 	if data.mgr.repair == 1 then
 		local why = ManagerLogic.repairMoment(ctx)
 		if why then
-			local mw = TurbineEconomy.ratedMw(data.gen)
+			local mw = Tech.maintMw(data, data.gen) -- Preisgrundlage inkl. Rabatte
 			local queued = 0
 			for _, job in rt.jobs do
 				if not job.active then

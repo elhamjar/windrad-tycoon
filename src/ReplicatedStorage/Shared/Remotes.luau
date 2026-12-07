@@ -20,6 +20,10 @@ local NAMES = {
 	"ClaimQuest", -- C2S: (index) erledigte Tagesaufgabe 1..QUEST_COUNT abholen
 	"ToggleManager", -- C2S: (kind) "build" | "repair": einstellen, danach an/pausieren
 	"ToggleSaving", -- C2S: () Sparmodus an (Ziel = aktueller Kontostand) / aus
+	"StartResearch", -- C2S: (id) Forschung aus WindConfig.RESEARCH starten (ein Laborplatz)
+	"BuyPerk", -- C2S: (id) nächste Stufe eines Perks aus WindConfig.PERKS mit Know-how kaufen
+	"Repower", -- C2S: () Repowering (Prestige); der Client bestätigt vorher per zweitem Tippen
+	"ToggleAutopilot", -- C2S: () Autopilot an/aus (braucht Perk auto)
 }
 
 local Remotes = {}

@@ -70,6 +70,13 @@ do
 		names[cand.name] = true
 	end
 	check("Netz am Limit: Netzanschluss angeboten, keine Turbine", names["Grid connection"] and not names.Turbine)
+	-- nächste Turbine passt nicht ins Netz, Netz aber unter 90 %: trotzdem Netzanschluss (sonst Stillstand)
+	local stuck = park(6, 1e12)
+	stuck.gen, stuck.rotor, stuck.tower, stuck.cable = #C.GEN_COST, #C.ROTOR_COST, #C.TOWER_COST, 2
+	stuck.mgr.build = 1
+	check("6 × 30 MW an 200 MW: Werte wie gedacht", E.ratedMw(stuck.gen) == 30 and E.gridMw(2) == 200)
+	local c2 = M.bestBuild(stuck)
+	check("Netz fast voll, Turbine passt nicht: Netzanschluss statt Stillstand", c2 ~= nil and c2.name == "Grid connection")
 	-- Plot-Deckel
 	local cap = park(C.MAX_TURBINES, 1e15)
 	cap.cable = #C.CABLE_COST

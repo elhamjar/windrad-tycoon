@@ -43,8 +43,9 @@ function ManagerLogic.candidates(data: Data): { Candidate }
 			end })
 		end
 	end
-	-- Netz bremst (fast): der ganze Park hängt daran, Turbinen erst danach
-	if n * mw > cap * 0.9 then
+	-- Netz bremst (fast) oder die nächste Turbine passt nicht mehr: der ganze Park hängt daran, Turbinen erst danach
+	-- (ohne die zweite Bedingung stünde der Bauleiter bei z. B. 6 × 30 MW an 200 MW für immer still)
+	if n * mw > cap * 0.9 or (n < WindConfig.MAX_TURBINES and (n + 1) * mw > cap) then
 		level("Grid connection", "cable", e)
 	end
 	if n < WindConfig.MAX_TURBINES and (n + 1) * mw <= cap then

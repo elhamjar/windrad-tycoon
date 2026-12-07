@@ -642,7 +642,7 @@ function HudController.start()
 		managerButton(repairMgrBtn, repairState, "MgrRepairCost")
 		local saving = player:GetAttribute("Saving") == true
 		savingInfo.Text = if saving then ("Savings mode: on — keeps %s cr"):format(fmt(num("SavingTarget")))
-			else "Savings mode: off — managers may spend everything"
+			else "Savings mode: off — managers spend freely"
 		savingBtn.Text = if saving then "Turn off" else "Turn on"
 		setEnabled(savingBtn, loaded)
 		local goal, log = player:GetAttribute("MgrGoal"), player:GetAttribute("MgrLog")

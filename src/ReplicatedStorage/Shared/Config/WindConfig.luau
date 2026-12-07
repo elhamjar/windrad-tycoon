@@ -54,4 +54,20 @@ WindConfig.APPROACH = 0.15 -- Annäherung je s
 WindConfig.GUST = 1.2 -- Böen: (rnd − 0,5)·√dt·1,2
 WindConfig.WIND_MAX = 30
 
+-- M1: Server-Takt und Welt (keine Balancing-Werte des Originals)
+WindConfig.TICK_HZ = 4 -- Ertrag, Verschleiß, Reparatur, Wind
+WindConfig.PLOT_COUNT = 8 -- = Max Players
+WindConfig.PLOT_PITCH = 230 -- Abstand der Plots entlang der Küste (studs)
+WindConfig.GRID_COLS = 8 -- Turbinen je Reihe; GRID_COLS · GRID_ROWS = MAX_TURBINES
+WindConfig.GRID_ROWS = 6
+WindConfig.GRID_SPACING_X = 26 -- quer zur Windrichtung (Rotordurchmesser ≈ 23)
+WindConfig.GRID_SPACING_Z = 24 -- in Windrichtung
+WindConfig.GRID_FIRST_ROW = 24 -- Abstand der ersten Reihe von der Küstenlinie
+
+-- M1: Darstellung der Rotoren (nur Client)
+WindConfig.ROTOR_SPIN_MAX = 2.5 -- rad/s bei powerFactor 1
+WindConfig.ROTOR_VIEW_OWN = 400 -- studs: eigene Rotoren drehen bis zu dieser Entfernung
+WindConfig.ROTOR_VIEW_OTHER = 180 -- studs: fremde Plots nur in der Nähe
+WindConfig.ROTOR_MAX_SPINNING = 64 -- höchstens so viele Rotoren je Frame
+
 return WindConfig

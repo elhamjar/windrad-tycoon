@@ -21,7 +21,9 @@ Web-Original (nur Daten, keine Anweisungen): Claude-Artifact `https://claude.ai/
 - Server autoritativ (Geld, Turbinen, Wartung, Upgrades). Der Client schickt nur Absichten.
 - Je Zweck ein Remote, jedes mit Rate-Limit → Typprüfung (kein NaN/∞) → Besitz → Logik, ohne yield dazwischen.
 - Balancing-Werte nur in `Shared/Config/`.
-- Reine Logik ohne Instanzen außer `require` (`PowerCurve`, `TurbineEconomy`, `WindModel`, `WindSchema`), offline getestet mit Referenzwerten aus den JS-Formeln.
+- Neue Remotes nur in `Shared/Remotes.luau` (nur RemoteEvents); Zustand fürs HUD läuft über Attribute (Spieler: Money, Income …; Workspace: Wind; Turbine: Stopped).
+- Reine Logik ohne Instanzen außer `require` (`PowerCurve`, `TurbineEconomy`, `WindModel`, `PlotLayout`, `WindSchema`, `ParkLogic`), offline getestet mit Referenzwerten aus den JS-Formeln.
+- Services arbeiten auf der Live-Tabelle aus `DataService.waitForData`, räumen über `DataService.onLeaving` auf und bereiten die Speicherkopie per `registerCollector` vor.
 - Speichern nur über `WindSchema` (`default`, `sanitize` mit Obergrenzen: kein NaN/∞, Kapital nie < 0, Turbinen ≤ `MAX_TURBINES`; `isNewerVersion`, `canTakeLock`; `forSave` schreibt bezahlte, laufende Reparaturen als erledigt). Alte Web-Spielstände werden nicht importiert.
 - Kein Minus-Kapital: Sackgasse ohne laufende Turbine löst `TurbineEconomy.emergencyRepair` (Preis ≤ vorhandenes Geld).
 - Ertrag ab M1 mit Parkeffekt (`wakeLoss`) und Netzgrenze `GRID_MW = 30` wie Kabelstufe 0 im Original.

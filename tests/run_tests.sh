@@ -27,3 +27,17 @@ echo "== M0: PowerCurve, TurbineEconomy, WindModel, WindSchema =="
 } > _m0_run.luau
 "$LUAU" _m0_run.luau
 rm -f _m0_run.luau
+
+echo "== M1: PlotLayout, ParkLogic =="
+{
+	cat _prelude.luau
+	wrap WindConfig $SRC/ReplicatedStorage/Shared/Config/WindConfig.luau
+	wrap PowerCurve $SRC/ReplicatedStorage/Shared/PowerCurve.luau
+	wrap TurbineEconomy $SRC/ReplicatedStorage/Shared/TurbineEconomy.luau
+	wrap PlotLayout $SRC/ReplicatedStorage/Shared/PlotLayout.luau
+	wrap WindSchema $SRC/ServerScriptService/Server/Services/WindSchema.luau
+	wrap ParkLogic $SRC/ServerScriptService/Server/Services/ParkLogic.luau
+	cat _m1_cases.luau
+} > _m1_run.luau
+"$LUAU" _m1_run.luau
+rm -f _m1_run.luau

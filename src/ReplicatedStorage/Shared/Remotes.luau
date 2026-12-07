@@ -1,0 +1,53 @@
+--!strict
+-- Remotes: zentrale Registry aller Netzwerk-Kanäle (Muster Conveyor Crew, nur RemoteEvents).
+-- Der Server erzeugt die Instanzen (Remotes.init() einmal beim Start), der Client wartet darauf.
+-- Neue Remotes werden NUR hier eingetragen. Zustand (Geld, Wind, Turbinen) läuft über Attribute.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local FOLDER_NAME = "Remotes"
+local CLIENT_WAIT_TIMEOUT = 30
+
+-- C2S = Client an Server, S2C = Server an Client.
+local NAMES = {
+	"Notify", -- S2C: (text, kind) kurzer Hinweis
+	"BuyTurbines", -- C2S: (count) 1 oder 10
+	"Repair", -- C2S: () nächste Reparatur; Server wählt die Turbine
+	"BuyUpgrade", -- C2S: (kind) "rotor" | "gen" | "tower"
+}
+
+local Remotes = {}
+
+local folder: Folder? = nil
+
+function Remotes.init()
+	assert(RunService:IsServer(), "Remotes.init darf nur auf dem Server laufen")
+	if folder then
+		return
+	end
+	local newFolder = Instance.new("Folder")
+	newFolder.Name = FOLDER_NAME
+	for _, name in NAMES do
+		local remote = Instance.new("RemoteEvent")
+		remote.Name = name
+		remote.Parent = newFolder
+	end
+	newFolder.Parent = ReplicatedStorage
+	folder = newFolder
+end
+
+function Remotes.event(name: string): RemoteEvent
+	assert(table.find(NAMES, name), "Unbekanntes Remote: " .. name)
+	if not folder then
+		assert(not RunService:IsServer(), "Remotes.init() wurde noch nicht aufgerufen")
+		local found = ReplicatedStorage:WaitForChild(FOLDER_NAME, CLIENT_WAIT_TIMEOUT)
+		assert(found and found:IsA("Folder"), "Remotes-Ordner nicht gefunden")
+		folder = found
+	end
+	local remote = (folder :: Folder):WaitForChild(name, CLIENT_WAIT_TIMEOUT)
+	assert(remote and remote:IsA("RemoteEvent"), "Remote fehlt: " .. name)
+	return remote
+end
+
+return Remotes

@@ -64,6 +64,11 @@ check("upgradeCost gen 8 = 1,5e8", E.upgradeCost("gen", 8) == 1.5e8)
 check("upgradeCost gen max = nil", E.upgradeCost("gen", 9) == nil)
 check("upgradeCost tower 4 = 400000", E.upgradeCost("tower", 4) == 400000)
 check("upgradeCost tower max = nil", E.upgradeCost("tower", 5) == nil)
+check("upgradeCost cable 0 = 8000, 6 = 2,5e7, max = nil", E.upgradeCost("cable", 0) == 8000
+	and E.upgradeCost("cable", 6) == 2.5e7 and E.upgradeCost("cable", 7) == nil)
+check("gridMw Stufen 0 = 30, 1 = 80, 7 = 12000", E.gridMw(0) == 30 and E.gridMw(1) == 80 and E.gridMw(7) == 12000)
+check("gridMw geklemmt", E.gridMw(-1) == 30 and E.gridMw(99) == 12000)
+check("Kabelstufen passen zu den Kosten", #C.CABLE_MW == #C.CABLE_COST + 1)
 check("Stufenzahlen passen zu den Tabellen", #C.ROTOR_RATED == #C.ROTOR_COST + 1 and #C.GEN_MW == #C.GEN_COST + 1)
 check("upgradeCost Kommastufe = nil", E.upgradeCost("rotor", 1.5) == nil)
 check("upgradeCost negative Stufe = nil", E.upgradeCost("gen", -1) == nil)
@@ -84,13 +89,13 @@ local function fleet(n, cond, down)
 	end
 	return list
 end
-check("parkIncome 1 Turbine 3 MW voll = 6/s", E.parkIncome(fleet(1, 100, false), 3, 1) == 6)
-check("parkIncome defekt = 0", E.parkIncome(fleet(3, 100, true), 3, 1) == 0)
-check("parkIncome 10 × 3 MW halbe Last mit Wake = 29,76/s", near(E.parkIncome(fleet(10, 100, false), 3, 0.5), 29.76))
-check("parkIncome 48 × 3 MW gedeckelt auf 30 MW = 60/s", E.parkIncome(fleet(48, 100, false), 3, 1) == 60)
+check("parkIncome 1 Turbine 3 MW voll = 6/s", E.parkIncome(fleet(1, 100, false), 3, 1, 30) == 6)
+check("parkIncome defekt = 0", E.parkIncome(fleet(3, 100, true), 3, 1, 30) == 0)
+check("parkIncome 10 × 3 MW halbe Last mit Wake = 29,76/s", near(E.parkIncome(fleet(10, 100, false), 3, 0.5, 30), 29.76))
+check("parkIncome 48 × 3 MW gedeckelt auf 30 MW = 60/s", E.parkIncome(fleet(48, 100, false), 3, 1, 30) == 60)
 -- Ende zu Ende: 10 m/s, Turm 1, Zustand 50 %, 3 MW
 local pf = P.powerFactor(P.hubWind(10, 1))
-check("Kette Wind -> Ertrag = 4,8·(10,4³−27)/1701", near(E.parkIncome(fleet(1, 50, false), E.ratedMw(0), pf), 4.8 * 1097.864 / 1701))
+check("Kette Wind -> Ertrag = 4,8·(10,4³−27)/1701", near(E.parkIncome(fleet(1, 50, false), E.ratedMw(0), pf, 30), 4.8 * 1097.864 / 1701))
 
 -- Notreparatur (Kapital nie < 0)
 do
@@ -186,6 +191,9 @@ do
 		and good.gen == 2 and good.tower == 1 and good.lastSeen == 1700000000 and good.tutorial == 2
 		and good.turbines[1].cond == 77.5 and (good :: any).foo == nil)
 	check("sanitize: −0 Geld -> +0", 1 / S.sanitize({ money = -0 }).money == math.huge)
+	check("sanitize: cable default 0, gültig bleibt, zu hoch geklemmt, Komma verworfen", S.default().cable == 0
+		and S.sanitize({ cable = 3 }).cable == 3 and S.sanitize({ cable = 99 }).cable == #C.CABLE_COST
+		and S.sanitize({ cable = 1.5 }).cable == 0 and S.sanitize({ cable = "2" }).cable == 0)
 
 	-- Version und Session-Lock (DataService-Muster)
 	local future = { version = 99, money = 1e9 }

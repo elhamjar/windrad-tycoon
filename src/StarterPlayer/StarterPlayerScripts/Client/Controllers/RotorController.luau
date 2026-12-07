@@ -14,9 +14,16 @@ local PowerCurve = require(Shared.PowerCurve)
 
 local RotorController = {}
 
-type Rotor = { model: Model, hub: BasePart, base: CFrame, angle: number }
+-- owner wird einmal ermittelt: Turbinen werden bei Plot-Freigabe zerstört, der Besitzer wechselt also nie.
+type Rotor = { model: Model, hub: BasePart, base: CFrame, angle: number, owner: Player? }
 
 local rotors: { [Model]: Rotor } = {}
+
+local function ownerOf(model: Model): Player?
+	local plot = model.Parent and model.Parent.Parent
+	local userId = plot and plot:GetAttribute("OwnerUserId")
+	return if type(userId) == "number" and userId ~= 0 then Players:GetPlayerByUserId(userId) else nil
+end
 
 local function add(model: Instance)
 	if not model:IsA("Model") then
@@ -25,15 +32,9 @@ local function add(model: Instance)
 	task.spawn(function()
 		local hub = model:WaitForChild("Hub", 10) -- Teile können nach dem Tag ankommen
 		if hub and hub:IsA("BasePart") and model.Parent then
-			rotors[model] = { model = model, hub = hub, base = hub.CFrame, angle = 0 }
+			rotors[model] = { model = model, hub = hub, base = hub.CFrame, angle = 0, owner = ownerOf(model) }
 		end
 	end)
-end
-
-local function ownerOf(model: Model): Player?
-	local plot = model.Parent and model.Parent.Parent
-	local userId = plot and plot:GetAttribute("OwnerUserId")
-	return if type(userId) == "number" and userId ~= 0 then Players:GetPlayerByUserId(userId) else nil
 end
 
 function RotorController.start()
@@ -60,7 +61,10 @@ function RotorController.start()
 			if spinning >= WindConfig.ROTOR_MAX_SPINNING then
 				break
 			end
-			local owner = ownerOf(model)
+			if rotor.owner == nil or rotor.owner.Parent == nil then
+				rotor.owner = ownerOf(model) -- selten: Besitzer war beim Hinzufügen noch nicht auflösbar
+			end
+			local owner = rotor.owner
 			if owner and model:GetAttribute("Stopped") ~= true then
 				local range = if owner == me then WindConfig.ROTOR_VIEW_OWN else WindConfig.ROTOR_VIEW_OTHER
 				if (rotor.base.Position - eye).Magnitude <= range then

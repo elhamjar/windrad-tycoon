@@ -183,8 +183,10 @@ local function load(player: Player, profile: Profile)
 			end)
 		end)
 		if ok and loaded then
-			if profiles[player] ~= profile or profile.loaded then
-				-- Während des Ladens gegangen oder schon Gast (Zeitsperre): Lock wieder freigeben
+			if profiles[player] ~= profile or profile.loaded or closing then
+				-- Während des Ladens gegangen, schon Gast (Zeitsperre) oder Server fährt herunter
+				-- (BindToClose hat dieses Profil übersprungen): Lock sofort wieder freigeben
+				profile.released = closing or profile.released
 				task.spawn(write, player, loaded, true)
 				return
 			end

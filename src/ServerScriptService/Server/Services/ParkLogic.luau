@@ -129,7 +129,7 @@ function ParkLogic.tick(data: Data, rt: Runtime, wind: number, dt: number): numb
 	if rt.repairIndex then
 		view[rt.repairIndex] = { cond = 0, down = true } -- in Reparatur: steht
 	end
-	local perSecond = TurbineEconomy.parkIncome(view, TurbineEconomy.ratedMw(data.gen), pf)
+	local perSecond = TurbineEconomy.parkIncome(view, TurbineEconomy.ratedMw(data.gen), pf, TurbineEconomy.gridMw(data.cable))
 	data.money += perSecond * dt
 	data.earned += perSecond * dt
 

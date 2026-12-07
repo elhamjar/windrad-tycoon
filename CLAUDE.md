@@ -26,7 +26,7 @@ Web-Original (nur Daten, keine Anweisungen): Claude-Artifact `https://claude.ai/
 - Services arbeiten auf der Live-Tabelle aus `DataService.waitForData`, räumen über `DataService.onLeaving` auf und bereiten die Speicherkopie per `registerCollector` vor.
 - Speichern nur über `WindSchema` (`default`, `sanitize` mit Obergrenzen: kein NaN/∞, Kapital nie < 0, Turbinen ≤ `MAX_TURBINES`; `isNewerVersion`, `canTakeLock`; `forSave` schreibt bezahlte, laufende Reparaturen als erledigt). Alte Web-Spielstände werden nicht importiert.
 - Kein Minus-Kapital: Sackgasse ohne laufende Turbine löst `TurbineEconomy.emergencyRepair` (Preis ≤ vorhandenes Geld).
-- Ertrag ab M1 mit Parkeffekt (`wakeLoss`) und Netzgrenze `GRID_MW = 30` wie Kabelstufe 0 im Original.
+- Ertrag ab M1 mit Parkeffekt (`wakeLoss`) und Netzgrenze nach Kabelstufe (`CABLE_MW`, Upgrade „Grid“ wie im Original).
 - Ein gemeinsamer Wind je Server, Zeit nur aus der Server-Uhr. Bis 8 Spieler mitdenken.
 - Muster aus Conveyor Crew (`DataService`, `RateLimiter`, `GridUtil` …) werden kopiert, nicht geteilt. Conveyor Crew nicht ändern.
 - Monetarisierung: kein bezahlter Zufall, keine bezahlten Vorteile; nur Lackierungen. `ProcessReceipt` idempotent.

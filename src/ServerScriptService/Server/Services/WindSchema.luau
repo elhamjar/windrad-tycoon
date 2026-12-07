@@ -21,6 +21,7 @@ export type Data = {
 	rotor: number,
 	gen: number,
 	tower: number,
+	cable: number, -- Netzanschluss-Stufe (Einspeisegrenze CABLE_MW)
 	lastSeen: number, -- Unix-Zeit (os.time) der Server-Uhr; kann in der Zukunft liegen: Offline-Zeit als max(0, now − lastSeen)
 	tutorial: number, -- erledigte Schritte 0..TUTORIAL_STEPS
 	lock: Lock?,
@@ -59,6 +60,7 @@ function WindSchema.default(): Data
 		rotor = 0,
 		gen = 0,
 		tower = 0,
+		cable = 0,
 		lastSeen = 0,
 		tutorial = 0,
 		lock = nil,
@@ -81,6 +83,7 @@ function WindSchema.sanitize(raw: any): Data
 	data.rotor = intOr(source.rotor, #WindConfig.ROTOR_COST)
 	data.gen = intOr(source.gen, #WindConfig.GEN_COST)
 	data.tower = intOr(source.tower, #WindConfig.TOWER_COST)
+	data.cable = intOr(source.cable, #WindConfig.CABLE_COST)
 	data.lastSeen = intOr(source.lastSeen, MAX_TIME)
 	data.tutorial = intOr(source.tutorial, WindConfig.TUTORIAL_STEPS)
 	if type(source.turbines) == "table" then

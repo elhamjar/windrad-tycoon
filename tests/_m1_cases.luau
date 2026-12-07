@@ -138,12 +138,21 @@ do
 	d.turbines = { { cond = 50, down = false } }
 	rt.repairIndex, rt.repairLeft = 1, 100
 	check("Takt: Turbine in Reparatur steht", K.tick(d, rt, 12, 1) == 0 and d.turbines[1].cond == 50)
-	-- Netzgrenze
-	local big = S.default()
-	for _ = 2, C.MAX_TURBINES do
-		table.insert(big.turbines, { cond = 100, down = false })
+	-- Netzgrenze und Kabel-Upgrade
+	local function fullPark(cable)
+		local p = S.default()
+		for _ = 2, C.MAX_TURBINES do
+			table.insert(p.turbines, { cond = 100, down = false })
+		end
+		p.cable = cable
+		return p
 	end
-	check("Takt: 48 Turbinen bei Volllast gedeckelt auf 30 MW", K.tick(big, K.newRuntime(), 12, 1) == 60)
+	check("Takt: 48 Turbinen bei Volllast gedeckelt auf 30 MW", K.tick(fullPark(0), K.newRuntime(), 12, 1) == 60)
+	check("Takt: Kabel 1 hebt die Grenze auf 80 MW", K.tick(fullPark(1), K.newRuntime(), 12, 1) == 160)
+	check("Takt: Kabel 2 (200 MW) begrenzt nicht mehr: 48·3·0,84·2", near(K.tick(fullPark(2), K.newRuntime(), 12, 1), 48 * 3 * 0.84 * 2))
+	local grid = S.default()
+	grid.money = 8000
+	check("Upgrade Kabel 8000", K.upgrade(grid, "cable") and grid.cable == 1 and grid.money == 0)
 	check("Takt: Sturm über Cut-out = 0", K.tick(S.default(), K.newRuntime(), 26, 1) == 0)
 end
 

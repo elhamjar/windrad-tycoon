@@ -65,6 +65,14 @@ local function buildPlot(i: number, parent: Instance): Model
 end
 
 function WorldBuilder.build(): { Model }
+	-- Die graue Template-Baseplate eines neuen Places (2048×16×2048, Oberkante y = 0) liegt genau auf
+	-- Meereshöhe und überdeckt das Meer; sie und ihr SpawnLocation gehören nicht zur Welt.
+	for _, name in { "Baseplate", "SpawnLocation" } do
+		local template = Workspace:FindFirstChild(name)
+		if template and template:IsA("BasePart") then
+			template:Destroy()
+		end
+	end
 	local world = Instance.new("Folder")
 	world.Name = "World"
 	local width = WindConfig.PLOT_COUNT * WindConfig.PLOT_PITCH + 400
@@ -82,11 +90,11 @@ function WorldBuilder.build(): { Model }
 		Material = Enum.Material.Sand,
 		Color = Color3.fromRGB(220, 205, 160),
 	}, world)
-	-- Einfache, begehbare Wasserfläche (kein Terrain): oben bei y = 0
+	-- Einfache, begehbare Wasserfläche (kein Terrain): oben bei y = 0, reicht weit über die Plots hinaus
 	part({
 		Name = "Sea",
-		Size = Vector3.new(width, 2, 600),
-		Position = Vector3.new(0, -1, 300),
+		Size = Vector3.new(width + 1200, 2, 1200),
+		Position = Vector3.new(0, -1, 600),
 		Material = Enum.Material.SmoothPlastic,
 		Color = Color3.fromRGB(38, 104, 160),
 		Reflectance = 0.1,

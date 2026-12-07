@@ -14,7 +14,7 @@ local NAMES = {
 	"Notify", -- S2C: (text, kind) kurzer Hinweis
 	"BuyTurbines", -- C2S: (count) 1 oder 10
 	"Repair", -- C2S: () nächste Reparatur; Server wählt die Turbine
-	"BuyUpgrade", -- C2S: (kind) "rotor" | "gen" | "tower"
+	"BuyUpgrade", -- C2S: (kind) "rotor" | "gen" | "tower" | "cable"
 }
 
 local Remotes = {}

@@ -36,19 +36,21 @@ local function setAttr(instance: Instance, name: string, value: any)
 	end
 end
 
--- Fehlende Modelle anlegen und den Zustand aller Turbinen zeigen.
+-- Fehlende (oder von außen zerstörte) Modelle anlegen und den Zustand aller Turbinen zeigen.
 local function syncModels(park: Park)
 	local folder = park.plot:FindFirstChild("Turbines")
 	if not folder then
 		return
 	end
 	local pad = park.plot.PrimaryPart :: BasePart
-	for i = #park.models + 1, #park.data.turbines do
-		local x, z = PlotLayout.slot(i)
-		park.models[i] = TurbineBuilder.build(i, CFrame.new(pad.Position.X + x, 0, z), folder)
-	end
 	for i, t in park.data.turbines do
-		TurbineBuilder.setStatus(park.models[i], t.cond, t.down, park.rt.repairIndex == i)
+		local model: Model? = park.models[i]
+		if not model or model.Parent ~= folder then
+			local x, z = PlotLayout.slot(i)
+			model = TurbineBuilder.build(i, CFrame.new(pad.Position.X + x, 0, z), folder)
+			park.models[i] = model :: Model
+		end
+		TurbineBuilder.setStatus(model :: Model, t.cond, t.down, park.rt.repairIndex == i)
 	end
 end
 
@@ -68,6 +70,7 @@ local function publish(player: Player, park: Park)
 	setAttr(player, "Rotor", data.rotor)
 	setAttr(player, "Gen", data.gen)
 	setAttr(player, "Tower", data.tower)
+	setAttr(player, "Cable", data.cable)
 	setAttr(player, "Tutorial", data.tutorial)
 	setAttr(player, "RepairLeft", math.ceil(park.rt.repairLeft))
 	setAttr(player, "RepairCost", if repairIndex then repairCost else -1)
@@ -142,7 +145,7 @@ function ParkService.init()
 		if not upgradeLimiter:allow(player) then
 			return
 		end
-		if kind ~= "rotor" and kind ~= "gen" and kind ~= "tower" then
+		if kind ~= "rotor" and kind ~= "gen" and kind ~= "tower" and kind ~= "cable" then
 			return
 		end
 		local park = parks[player]
@@ -152,17 +155,29 @@ function ParkService.init()
 		reply(player, ParkLogic.upgrade(park.data, kind))
 	end)
 
+	-- Ein Fehler in einem Park (oder im Wetter) darf den Takt der anderen nicht beenden: pcall je Schritt.
 	task.spawn(function()
 		local last = os.clock()
+		local wind = WindConfig.HOME_WIND
 		while true do
 			task.wait(1 / WindConfig.TICK_HZ)
 			local now = os.clock()
 			local dt = math.min(now - last, 1) -- Server-Hänger nicht nachholen
 			last = now
-			local wind = WeatherService.step(dt)
+			local okWind, newWind = pcall(WeatherService.step, dt)
+			if okWind then
+				wind = newWind
+			else
+				warn("[ParkService] Wetter-Fehler:", newWind)
+			end
 			for player, park in parks do
-				park.income = ParkLogic.tick(park.data, park.rt, wind, dt)
-				refresh(player, park)
+				local ok, err = pcall(function()
+					park.income = ParkLogic.tick(park.data, park.rt, wind, dt)
+					refresh(player, park)
+				end)
+				if not ok then
+					warn(("[ParkService] Takt-Fehler bei %s: %s"):format(player.Name, tostring(err)))
+				end
 			end
 		end
 	end)

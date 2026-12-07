@@ -8,7 +8,7 @@ local PowerCurve = require(script.Parent.PowerCurve)
 
 local TurbineEconomy = {}
 
-export type UpgradeKind = "rotor" | "gen" | "tower"
+export type UpgradeKind = "rotor" | "gen" | "tower" | "cable"
 -- Eine Turbine in Reparatur übergibt der Aufrufer als down = true.
 type Turbine = { cond: number, down: boolean }
 
@@ -16,7 +16,13 @@ local UPGRADE_COSTS: { [string]: { number } } = {
 	rotor = WindConfig.ROTOR_COST,
 	gen = WindConfig.GEN_COST,
 	tower = WindConfig.TOWER_COST,
+	cable = WindConfig.CABLE_COST,
 }
+
+-- Einspeisegrenze in MW je Kabelstufe; Stufe wird geklemmt.
+function TurbineEconomy.gridMw(cableLvl: number): number
+	return WindConfig.CABLE_MW[math.clamp(math.floor(cableLvl), 0, #WindConfig.CABLE_MW - 1) + 1]
+end
 
 -- Preis der nächsten Turbine, wenn der Park schon `owned` Turbinen hat (wie turbineCost im Original:
 -- ein neuer Park startet mit 1 Turbine, die zweite kostet also turbineCost(1) = 400).
@@ -83,13 +89,13 @@ function TurbineEconomy.ratedMw(genLvl: number): number
 end
 
 -- Ertrag des Parks je s: Σ mw·pf·(1 − Parkeffekt)·Wirkungsgrad, gedeckelt auf den Netzanschluss.
-function TurbineEconomy.parkIncome(turbines: { Turbine }, mw: number, pf: number): number
+function TurbineEconomy.parkIncome(turbines: { Turbine }, mw: number, pf: number, gridMw: number): number
 	local wake = 1 - PowerCurve.wakeLoss(#turbines)
 	local prod = 0
 	for _, t in turbines do
 		prod += mw * pf * wake * PowerCurve.efficiency(t.cond, t.down)
 	end
-	return math.min(prod, WindConfig.GRID_MW) * WindConfig.EUR_PER_MWS
+	return math.min(prod, gridMw) * WindConfig.EUR_PER_MWS
 end
 
 return TurbineEconomy

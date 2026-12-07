@@ -38,8 +38,9 @@ WindConfig.WAKE_FREE = 8
 WindConfig.WAKE_PER_TURBINE = 0.004
 WindConfig.WAKE_MAX = 0.25
 
--- Netzanschluss: feste Grenze der Kabelstufe 0 (CABLE_MW, Z. 409), bis Kabel-Upgrades kommen
-WindConfig.GRID_MW = 30
+-- Netzanschluss/Kabel (Z. 409–410): Stufe 0..7 -> Einspeisegrenze des Parks; Kosten × Baukostenfaktor Cuxhaven (build = 1)
+WindConfig.CABLE_MW = { 30, 80, 200, 500, 1200, 3000, 6000, 12000 }
+WindConfig.CABLE_COST = { 8000, 30000, 100000, 350000, 1200000, 5e6, 2.5e7 }
 
 -- Plot
 WindConfig.MAX_TURBINES = 48 -- Vorschlag (Notiz: 40–60), in Studio messen

@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
 # Offline-Logiktests (ohne Roblox). Benötigt die Luau-CLI im PATH oder LUAU=/pfad/zu/luau.
-set -euo pipefail
+# Alle Suiten laufen auch nach einem Fehler weiter; der Exitcode ist 1, wenn eine fehlschlägt.
+set -uo pipefail
 cd "$(dirname "$0")"
 LUAU="${LUAU:-luau}"
 SRC=../src
+status=0
+trap 'rm -f _m0_run.luau _m1_run.luau' EXIT
 
 # Modul als Lader-Funktion einbetten: require-Zeilen lesen aus __mods, export type -> type.
 wrap() {
@@ -25,8 +28,7 @@ echo "== M0: PowerCurve, TurbineEconomy, WindModel, WindSchema =="
 	wrap WindSchema $SRC/ServerScriptService/Server/Services/WindSchema.luau
 	cat _cases.luau
 } > _m0_run.luau
-"$LUAU" _m0_run.luau
-rm -f _m0_run.luau
+"$LUAU" _m0_run.luau || status=1
 
 echo "== M1: PlotLayout, ParkLogic =="
 {
@@ -39,5 +41,7 @@ echo "== M1: PlotLayout, ParkLogic =="
 	wrap ParkLogic $SRC/ServerScriptService/Server/Services/ParkLogic.luau
 	cat _m1_cases.luau
 } > _m1_run.luau
-"$LUAU" _m1_run.luau
-rm -f _m1_run.luau
+"$LUAU" _m1_run.luau || status=1
+
+[ "$status" -eq 0 ] && echo "== ALL SUITES PASS ==" || echo "== SOME SUITES FAILED =="
+exit "$status"

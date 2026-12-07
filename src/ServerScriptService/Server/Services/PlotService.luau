@@ -72,6 +72,13 @@ local function release(player: Player)
 	end
 	setOwnerLabel(plot, "Free Plot")
 	plot:SetAttribute("OwnerUserId", 0)
+	-- Wartet jemand ohne Plot (Server war voll), rückt er nach
+	for _, waiting in Players:GetPlayers() do
+		if waiting ~= player and waiting:GetAttribute("PlotIndex") == -1 then
+			assign(waiting)
+			break
+		end
+	end
 end
 
 function PlotService.onAssigned(callback: Callback)

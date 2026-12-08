@@ -399,6 +399,10 @@ end
 function ParkService.init()
 	PlotService.onAssigned(onAssigned)
 	DataService.onLeaving(function(player: Player)
+		local park = parks[player]
+		if park and not player:GetAttribute("GuestMode") then
+			LeaderboardService.leave({ userId = player.UserId, name = player.Name, worth = GoalsLogic.worth(park.data) })
+		end
 		parks[player] = nil
 		travelling[player] = nil
 	end)

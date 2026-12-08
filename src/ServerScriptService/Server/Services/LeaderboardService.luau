@@ -130,12 +130,44 @@ local function show(board: { title: TextLabel, rows: { TextLabel } }, title: str
 	end
 end
 
+local orderedStore: OrderedDataStore? = nil
+
+-- Wert schreiben (nur höher; yieldet). Studio-Werte kommen nie in die echte Liste.
+local function writeEntry(e: Entry)
+	local store = orderedStore
+	local value = math.clamp(math.floor(e.worth), 0, MAX_VALUE)
+	if not store or value <= 0 or written[e.userId] == value or RunService:IsStudio() then
+		return
+	end
+	local s = store :: OrderedDataStore
+	local ok = pcall(function()
+		s:UpdateAsync(tostring(e.userId), function(old: any): any
+			return if type(old) == "number" and old >= value then nil else value
+		end)
+	end)
+	if ok then
+		written[e.userId] = value
+	end
+end
+
+-- Beim Verlassen: letzter Stand (sonst fehlen bis zu LB_REFRESH_S) und Cache-Einträge freigeben.
+function LeaderboardService.leave(e: Entry)
+	task.spawn(function()
+		writeEntry(e)
+		written[e.userId] = nil
+		names[e.userId] = nil
+	end)
+end
+
 -- current(): Werte der Spieler auf diesem Server (aus ParkService).
 function LeaderboardService.start(current: () -> { Entry })
 	local board = buildBoard()
 	local okStore, store = pcall(function()
 		return DataStoreService:GetOrderedDataStore(WindConfig.LB_STORE)
 	end)
+	if okStore then
+		orderedStore = store
+	end
 	show(board, "Leaderboard loading …", {})
 	task.spawn(function()
 		task.wait(10) -- erste Spieler sind geladen
@@ -147,17 +179,7 @@ function LeaderboardService.start(current: () -> { Entry })
 			local top: { Entry }? = nil
 			if okStore then
 				for _, e in mine do
-					local value = math.clamp(math.floor(e.worth), 0, MAX_VALUE)
-					if value > 0 and written[e.userId] ~= value and not RunService:IsStudio() then -- Studio-Werte nicht in die echte Liste
-						local ok = pcall(function()
-							store:UpdateAsync(tostring(e.userId), function(old: number?): number?
-								return if type(old) == "number" and old >= value then nil else value
-							end)
-						end)
-						if ok then
-							written[e.userId] = value
-						end
-					end
+					writeEntry(e)
 				end
 				local ok, list = pcall(function(): { Entry }
 					local result: { Entry } = {}

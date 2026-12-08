@@ -22,6 +22,7 @@ local TownBuilder = {}
 
 local UPRIGHT = CFrame.Angles(0, 0, math.rad(90)) -- Zylinderachse (lokal X) nach oben
 local SMOOTH = Enum.Material.SmoothPlastic
+local ROOF_MAT = Enum.Material.ClayRoofTiles -- echte Dachziegel (MaterialLibrary legt eine realistische Variante darüber)
 local TEAL = Color3.fromRGB(38, 198, 178)
 local WHITE = Color3.fromRGB(242, 244, 244)
 local STEEL = Color3.fromRGB(70, 78, 88)
@@ -209,7 +210,7 @@ local function house(parent: Instance, base: CFrame, lotW: number, rng: Random)
 	local rh = math.max(4, w * 0.36)
 	local style = rng:NextInteger(1, 3) -- 1 Putz, 2 Backstein, 3 Holz
 	local wall = if style == 2 then BRICKS[rng:NextInteger(1, #BRICKS)] else WALLS[rng:NextInteger(1, #WALLS)]
-	local wallMat = if style == 2 then Enum.Material.Brick elseif style == 3 then Enum.Material.WoodPlanks else SMOOTH
+	local wallMat = if style == 2 then Enum.Material.Brick elseif style == 3 then Enum.Material.WoodPlanks else Enum.Material.Plaster
 	local roof = ROOFS[rng:NextInteger(1, #ROOFS)]
 	local accent = ROOFS[rng:NextInteger(1, #ROOFS)]
 	box(parent, "Plinth", Vector3.new(w + 0.4, 0.8, d + 0.4), base * CFrame.new(0, 0.4, -d / 2), STONE, Enum.Material.Concrete)
@@ -218,7 +219,7 @@ local function house(parent: Instance, base: CFrame, lotW: number, rng: Random)
 	local gh = rh * (w / 2) / run -- Giebelhöhe auf der Dachneigung
 	for _, s in { -1, 1 } do
 		wedge(parent, "Roof", Vector3.new(d + 2, rh, run), base * CFrame.new(s * run / 2, eave + rh / 2, -d / 2)
-			* CFrame.Angles(0, math.rad(-90 * s), 0), roof, Enum.Material.Slate, true)
+			* CFrame.Angles(0, math.rad(-90 * s), 0), roof, ROOF_MAT, true)
 		for _, z in { -0.2, -d + 0.2 } do -- Giebeldreiecke vorne und hinten in Wandfarbe
 			wedge(parent, "Gable", Vector3.new(0.4, gh, w / 2), base * CFrame.new(s * w / 4, eave + gh / 2, z)
 				* CFrame.Angles(0, math.rad(-90 * s), 0), wall, wallMat, true)
@@ -231,7 +232,7 @@ local function house(parent: Instance, base: CFrame, lotW: number, rng: Random)
 	-- Tür mit Rahmen, Vordach und Stufe
 	box(parent, "DoorFrame", Vector3.new(3.4, 5.2, 0.2), base * CFrame.new(0, f0 + 2.6, 0.08), TRIM)
 	box(parent, "Door", Vector3.new(2.4, 4.5, 0.3), base * CFrame.new(0, f0 + 2.25, 0.15), accent, Enum.Material.Wood)
-	box(parent, "Porch", Vector3.new(4.4, 0.3, 2), base * CFrame.new(0, f0 + 5.6, 1), roof, Enum.Material.Slate)
+	box(parent, "Porch", Vector3.new(4.4, 0.3, 2), base * CFrame.new(0, f0 + 5.6, 1), roof, ROOF_MAT)
 	box(parent, "Step", Vector3.new(4, 0.4, 1.4), base * CFrame.new(0, 0.2, 0.7), STONE, Enum.Material.Concrete)
 	for f = 1, floors do
 		local y = f0 + (f - 1) * 7 + 3.8
@@ -270,7 +271,7 @@ local function house(parent: Instance, base: CFrame, lotW: number, rng: Random)
 	local gx = -(w / 2 + 5)
 	if garage then
 		box(parent, "Garage", Vector3.new(9, 6, 10), base * CFrame.new(gx, 3, -5), wall, wallMat, true)
-		box(parent, "GarageRoof", Vector3.new(9.6, 0.4, 10.6), base * CFrame.new(gx, 6.2, -5), roof, Enum.Material.Slate)
+		box(parent, "GarageRoof", Vector3.new(9.6, 0.4, 10.6), base * CFrame.new(gx, 6.2, -5), roof, ROOF_MAT)
 		box(parent, "GarageDoor", Vector3.new(7, 4.6, 0.2), base * CFrame.new(gx, 2.4, 0.08), Color3.fromRGB(226, 228, 228), Enum.Material.Metal)
 		box(parent, "Driveway", Vector3.new(8, 0.12, 10), base * CFrame.new(gx, 0.06, 5), Color3.fromRGB(116, 118, 122), Enum.Material.Asphalt)
 		if rng:NextNumber() < 0.5 then
@@ -335,7 +336,7 @@ end
 local function lofts(parent: Instance, top: number, x0: number, x1: number, zFront: number)
 	local w, d, h = x1 - x0 - 12, 16, 23
 	local base = CFrame.new((x0 + x1) / 2, top, zFront)
-	box(parent, "Lofts", Vector3.new(w, h, d), base * CFrame.new(0, h / 2, -d / 2), Color3.fromRGB(232, 236, 236), SMOOTH, true)
+	box(parent, "Lofts", Vector3.new(w, h, d), base * CFrame.new(0, h / 2, -d / 2), Color3.fromRGB(232, 236, 236), Enum.Material.Plaster, true)
 	for f = 0, 2 do
 		local band = box(parent, "LoftWindows", Vector3.new(w - 4, 2.8, 0.2), base * CFrame.new(0, 3.4 + f * 6.6, 0.12), GLASS)
 		band.Reflectance = 0.25
@@ -437,12 +438,12 @@ local function marketHall(parent: Instance, base: CFrame)
 	local wall = Color3.fromRGB(240, 232, 214)
 	local roof = Color3.fromRGB(58, 70, 86)
 	box(parent, "HallFloor", Vector3.new(W, 0.3, D), base * CFrame.new(0, 0.15, 0), Color3.fromRGB(176, 166, 154), Enum.Material.Slate, true)
-	box(parent, "HallWall", Vector3.new(W, H, 1), base * CFrame.new(0, H / 2, -D / 2 + 0.5), wall, SMOOTH, true)
+	box(parent, "HallWall", Vector3.new(W, H, 1), base * CFrame.new(0, H / 2, -D / 2 + 0.5), wall, Enum.Material.Plaster, true)
 	for _, s in { -1, 1 } do
-		box(parent, "HallWall", Vector3.new(1, H, D), base * CFrame.new(s * (W / 2 - 0.5), H / 2, 0), wall, SMOOTH, true)
+		box(parent, "HallWall", Vector3.new(1, H, D), base * CFrame.new(s * (W / 2 - 0.5), H / 2, 0), wall, Enum.Material.Plaster, true)
 		for _, z in { -1, 1 } do -- Giebeldreieck aus zwei Keilen
 			wedge(parent, "HallGable", Vector3.new(1, RH, D / 2), base * CFrame.new(s * (W / 2 - 0.5), H + RH / 2, z * D / 4)
-				* CFrame.Angles(0, if z > 0 then math.pi else 0, 0), wall, SMOOTH, true)
+				* CFrame.Angles(0, if z > 0 then math.pi else 0, 0), wall, Enum.Material.Plaster, true)
 		end
 	end
 	for _, z in { -1, 1 } do
@@ -450,7 +451,7 @@ local function marketHall(parent: Instance, base: CFrame)
 			* CFrame.Angles(0, if z > 0 then math.pi else 0, 0), roof, SMOOTH, true)
 	end
 	for _, x in { -20, -7, 7, 20 } do
-		box(parent, "HallColumn", Vector3.new(1.4, H, 1.4), base * CFrame.new(x, H / 2, D / 2 - 0.7), wall, SMOOTH, true)
+		box(parent, "HallColumn", Vector3.new(1.4, H, 1.4), base * CFrame.new(x, H / 2, D / 2 - 0.7), wall, Enum.Material.Plaster, true)
 	end
 	local fascia = box(parent, "HallSign", Vector3.new(W, 3.4, 1), base * CFrame.new(0, H - 1.7, D / 2 - 0.5), Color3.fromRGB(20, 26, 32), SMOOTH, true)
 	sign(fascia, Enum.NormalId.Back, "UPGRADE MARKET", "Blades · Cables · Service · Power", WHITE)

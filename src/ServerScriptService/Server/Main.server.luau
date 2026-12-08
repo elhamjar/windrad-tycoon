@@ -16,6 +16,7 @@ local WorldBuilder = require(Services.WorldBuilder)
 local CarService = require(Services.CarService)
 local NpcService = require(Services.NpcService)
 
+-- Realistische Oberflächen (KI-Texturen als MaterialVariants) stehen in default.project.json → MaterialService
 Remotes.init()
 local plots = WorldBuilder.build()
 DataService.init()

@@ -176,6 +176,24 @@ function GoalsLogic.daily(data: Data, now: number, rng: Random): number?
 	return gift
 end
 
+-- Spielzeit-Geschenk Stufe tier (ab 1): (fällig nach Minuten, Betrag). Nach der letzten Stufe wiederholt sie sich.
+function GoalsLogic.playtimeTier(data: Data, tier: number): (number, number)
+	local list = WindConfig.PLAYTIME
+	local row = list[math.min(tier, #list)]
+	local minutes = if tier <= #list then row[1] else row[1] + (tier - #list) * WindConfig.PLAYTIME_REPEAT_MIN
+	return minutes, math.round(math.max(row[3], GoalsLogic.typicalEps(data) * row[2]))
+end
+
+-- Zahlt die fällige Stufe aus (höchstens eine je Aufruf). Liefert (Betrag oder nil, nächste Stufe).
+function GoalsLogic.playtime(data: Data, elapsed: number, tier: number): (number?, number)
+	local minutes, reward = GoalsLogic.playtimeTier(data, tier)
+	if elapsed < minutes * 60 then
+		return nil, tier
+	end
+	data.money += reward
+	return reward, tier + 1
+end
+
 -- Liefert (ok, Meldung, Belohnung). Abgeholt wird nur einmal: claimed wird vor der Gutschrift gesetzt.
 function GoalsLogic.claimQuest(data: Data, index: number): (boolean, string, number)
 	local q = data.quests.list[index]

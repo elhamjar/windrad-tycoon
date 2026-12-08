@@ -24,6 +24,25 @@ local K = __loaders.ParkLogic()
 local DAY = 86400
 local T0 = 20000 * DAY + 3600 -- beliebiger UTC-Tag, 01:00
 
+-- Spielzeit-Geschenke
+do
+	local d = S.default()
+	local P = C.PLAYTIME
+	check("Geschenk: vorher nichts", G.playtime(d, P[1][1] * 60 - 1, 1) == nil and d.money == C.START_MONEY)
+	local r, nxt = G.playtime(d, P[1][1] * 60, 1)
+	check("Geschenk Stufe 1: Mindestbetrag, nächste Stufe 2", r == P[1][3] and nxt == 2 and d.money == C.START_MONEY + P[1][3])
+	local r2, n2 = G.playtime(d, 10 * 3600, 2)
+	check("Geschenk: nur eine Stufe je Aufruf", r2 == P[2][3] and n2 == 3)
+	local mLast = G.playtimeTier(d, #P)
+	check("Geschenk nach letzter Stufe wiederholt", G.playtimeTier(d, #P + 2) == mLast + 2 * C.PLAYTIME_REPEAT_MIN)
+	local rich = S.default()
+	for _ = 1, 40 do
+		table.insert(rich.turbines, rich.turbines[1] or { cond = 100, broken = false })
+	end
+	local _, big = G.playtimeTier(rich, 1)
+	check("Geschenk wächst mit dem Park", big >= P[1][3] and big == math.round(math.max(P[1][3], G.typicalEps(rich) * P[1][2])))
+end
+
 -- Tagesbonus
 do
 	local d = S.default()

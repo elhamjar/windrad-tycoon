@@ -13,7 +13,7 @@
     "Lighting": {
       "$className": "Lighting",
       "$properties": {
-        "Technology": "ShadowMap"
+        "Technology": "Future"
       }
     },
     "StarterPlayer": {
@@ -21,6 +21,118 @@
       "StarterPlayerScripts": {
         "$className": "StarterPlayerScripts",
         "$path": "src/StarterPlayer/StarterPlayerScripts"
+      }
+    },
+    "MaterialService": {
+      "$className": "MaterialService",
+      "$properties": {
+        "AsphaltName": "BreezeAsphalt",
+        "GrassName": "BreezeGrass",
+        "ClayRoofTilesName": "BreezeRoofTiles",
+        "PlasterName": "BreezePlaster",
+        "BrickName": "BreezeBrick",
+        "ConcreteName": "BreezeConcrete",
+        "WoodPlanksName": "BreezeWoodPlanks",
+        "SandName": "BreezeSand"
+      },
+      "BreezeMaterials": {
+        "$className": "Folder",
+        "BreezeAsphalt": {
+          "$className": "MaterialVariant",
+          "$properties": {
+            "BaseMaterial": "Asphalt",
+            "ColorMap": "rbxassetid://90313094612230",
+            "NormalMap": "rbxassetid://93704282514132",
+            "RoughnessMap": "rbxassetid://110094544321568",
+            "MetalnessMap": "rbxassetid://96153665759680",
+            "StudsPerTile": 14,
+            "MaterialPattern": "Organic"
+          }
+        },
+        "BreezeGrass": {
+          "$className": "MaterialVariant",
+          "$properties": {
+            "BaseMaterial": "Grass",
+            "ColorMap": "rbxassetid://94384238724325",
+            "NormalMap": "rbxassetid://94586955403498",
+            "RoughnessMap": "rbxassetid://115841040785332",
+            "MetalnessMap": "rbxassetid://74468687099487",
+            "StudsPerTile": 14,
+            "MaterialPattern": "Organic"
+          }
+        },
+        "BreezeRoofTiles": {
+          "$className": "MaterialVariant",
+          "$properties": {
+            "BaseMaterial": "ClayRoofTiles",
+            "ColorMap": "rbxassetid://93589241678040",
+            "NormalMap": "rbxassetid://73673302980360",
+            "RoughnessMap": "rbxassetid://84521525043801",
+            "MetalnessMap": "rbxassetid://103071301849868",
+            "StudsPerTile": 8,
+            "MaterialPattern": "Regular"
+          }
+        },
+        "BreezePlaster": {
+          "$className": "MaterialVariant",
+          "$properties": {
+            "BaseMaterial": "Plaster",
+            "ColorMap": "rbxassetid://129755340963894",
+            "NormalMap": "rbxassetid://118827382252915",
+            "RoughnessMap": "rbxassetid://91403309408601",
+            "MetalnessMap": "rbxassetid://70978991597001",
+            "StudsPerTile": 10,
+            "MaterialPattern": "Organic"
+          }
+        },
+        "BreezeBrick": {
+          "$className": "MaterialVariant",
+          "$properties": {
+            "BaseMaterial": "Brick",
+            "ColorMap": "rbxassetid://135179570395903",
+            "NormalMap": "rbxassetid://134689940007931",
+            "RoughnessMap": "rbxassetid://136564402593387",
+            "MetalnessMap": "rbxassetid://111419666341069",
+            "StudsPerTile": 6,
+            "MaterialPattern": "Regular"
+          }
+        },
+        "BreezeConcrete": {
+          "$className": "MaterialVariant",
+          "$properties": {
+            "BaseMaterial": "Concrete",
+            "ColorMap": "rbxassetid://92074375936693",
+            "NormalMap": "rbxassetid://119870314428104",
+            "RoughnessMap": "rbxassetid://123386657722139",
+            "MetalnessMap": "rbxassetid://103547678676592",
+            "StudsPerTile": 12,
+            "MaterialPattern": "Organic"
+          }
+        },
+        "BreezeWoodPlanks": {
+          "$className": "MaterialVariant",
+          "$properties": {
+            "BaseMaterial": "WoodPlanks",
+            "ColorMap": "rbxassetid://113484444558252",
+            "NormalMap": "rbxassetid://137159426148282",
+            "RoughnessMap": "rbxassetid://81054862331557",
+            "MetalnessMap": "rbxassetid://132040923125015",
+            "StudsPerTile": 6,
+            "MaterialPattern": "Regular"
+          }
+        },
+        "BreezeSand": {
+          "$className": "MaterialVariant",
+          "$properties": {
+            "BaseMaterial": "Sand",
+            "ColorMap": "rbxassetid://79958419530663",
+            "NormalMap": "rbxassetid://100396476350948",
+            "RoughnessMap": "rbxassetid://128504551237070",
+            "MetalnessMap": "rbxassetid://131817798337754",
+            "StudsPerTile": 14,
+            "MaterialPattern": "Organic"
+          }
+        }
       }
     }
   }

@@ -55,6 +55,8 @@ type Park = {
 	away: number, -- M7: Ertrag je s der Parks an anderen Standorten
 	pass: boolean, -- M8: Gamepass SKIN_PASS_ID gehört dem Spieler (geprüft beim Laden und nach dem Kauf)
 	jsonAt: number, -- M10: os.clock() der letzten JSON-Attribute (publish)
+	playStart: number, -- Spielzeit-Geschenke: Serverzeit des Beitritts
+	playTier: number, -- nächste Geschenkstufe (ab 1)
 }
 
 local ParkService = {}
@@ -309,6 +311,15 @@ local function checkGoals(player: Player, park: Park)
 		Remotes.event("Notify"):FireClient(player,
 			("Daily bonus (day %d in a row): +%d cr"):format(park.data.daily.streak, gift), "success")
 	end
+	local played, nextTier = GoalsLogic.playtime(park.data, Workspace:GetServerTimeNow() - park.playStart, park.playTier)
+	if played then
+		local mins = GoalsLogic.playtimeTier(park.data, park.playTier)
+		Remotes.event("Notify"):FireClient(player, ("Playtime gift: %d minutes in Breezeport, +%d cr!"):format(mins, played), "success")
+		park.playTier = nextTier
+	end
+	local nextMin, nextReward = GoalsLogic.playtimeTier(park.data, park.playTier)
+	setAttr(player, "GiftAt", park.playStart + nextMin * 60) -- HUD zählt mit GetServerTimeNow herunter
+	setAttr(player, "GiftReward", nextReward)
 	for _, name in GoalsLogic.checkAch(park.data) do
 		Remotes.event("Notify"):FireClient(player,
 			("Achievement unlocked: %s (+%d %% income)"):format(name, math.round(WindConfig.ACH_BONUS * 100)), "success")
@@ -366,6 +377,8 @@ local function onAssigned(player: Player, plot: Model)
 		away = 0,
 		pass = false,
 		jsonAt = 0,
+		playStart = Workspace:GetServerTimeNow(),
+		playTier = 1,
 	}
 	parks[player] = park
 	if WindConfig.SKIN_PASS_ID ~= 0 then

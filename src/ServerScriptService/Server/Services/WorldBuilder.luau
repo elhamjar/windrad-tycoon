@@ -194,7 +194,8 @@ local function effect(class: string): any
 	return e
 end
 
--- Weiches, helles Tageslicht, leichter Dunst über dem Meer; ShadowMap, damit es auch auf Handys läuft.
+-- Weiches, helles Tageslicht, leichter Dunst über dem Meer. Future-Licht (default.project.json): echte Spiegelungen
+-- auf den PBR-Materialien (MaterialLibrary); schwache Geräte schalten von selbst auf einfachere Schatten zurück.
 local function buildLighting()
 	-- Technology ist für Skripte gesperrt: steht in default.project.json (Lighting.$properties)
 	Lighting.ClockTime = 14
@@ -203,9 +204,10 @@ local function buildLighting()
 	Lighting.Ambient = Color3.fromRGB(120, 130, 142)
 	Lighting.OutdoorAmbient = Color3.fromRGB(140, 150, 162)
 	Lighting.ColorShift_Top = Color3.fromRGB(255, 244, 228)
-	Lighting.EnvironmentDiffuseScale = 0.6
-	Lighting.EnvironmentSpecularScale = 0.5
+	Lighting.EnvironmentDiffuseScale = 1
+	Lighting.EnvironmentSpecularScale = 1
 	Lighting.GlobalShadows = true
+	Lighting.ShadowSoftness = 0.25
 	local atmo = effect("Atmosphere")
 	atmo.Density = 0.3
 	atmo.Offset = 0.25

@@ -445,6 +445,20 @@ function HudController.start()
 	streak.AutomaticSize = Enum.AutomaticSize.Y
 	streak.TextWrapped = true
 	streak.TextColor3 = MUTED
+	-- Spielzeit-Geschenk: Countdown bis zur nächsten Stufe (Attribute GiftAt/GiftReward, ParkService), immer sichtbar
+	local gift = label(stats, UDim2.new(1, 0, 0, 18), captionSize)
+	gift.LayoutOrder = 10
+	gift.Font = FONT_BOLD
+	gift.TextColor3 = Color3.fromRGB(250, 204, 60)
+	task.spawn(function()
+		while gift.Parent do
+			local at = num("GiftAt")
+			local left = math.max(0, math.ceil(at - Workspace:GetServerTimeNow()))
+			gift.Visible = at > 0
+			gift.Text = ("🎁 Gift in %d:%02d · +%s cr"):format(left // 60, left % 60, fmt(num("GiftReward")))
+			task.wait(1)
+		end
+	end)
 	-- Feinschliff: auf schmalen Bildschirmen (< 600 px) startet die Karte eingeklappt: Geld, Ertrag, Wind,
 	-- Wetter und Gastmodus bleiben, Uhrzeit/Schiffe/Turbinen/Serie per Pfeil oben rechts.
 	local statsOpen = true

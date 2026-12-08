@@ -91,6 +91,17 @@ WindConfig.QUEST_S = 180
 WindConfig.DAILY_MIN = 1000 -- Tagesbonus: max(DAILY_MIN, typisch · DAILY_S) · min(Serie, DAILY_MAX_STREAK)
 WindConfig.DAILY_S = 120
 WindConfig.DAILY_MAX_STREAK = 7
+-- Spielzeit-Geschenke je Sitzung (Neustart bei jedem Beitritt): { Minuten, typische Einnahmen in s, Mindestbetrag }.
+-- Nach der letzten Stufe alle PLAYTIME_REPEAT_MIN Minuten noch einmal die letzte Belohnung.
+WindConfig.PLAYTIME = {
+	{ 5, 60, 500 },
+	{ 10, 120, 1000 },
+	{ 20, 240, 2500 },
+	{ 30, 360, 4000 },
+	{ 45, 540, 6000 },
+	{ 60, 720, 10000 },
+}
+WindConfig.PLAYTIME_REPEAT_MIN = 30
 WindConfig.ACH_BONUS = 0.02 -- +2 % Einnahmen je Erfolg
 WindConfig.GULL_FIRST_S = 90 -- erste Goldmöwe nach dem Laden
 WindConfig.GULL_MIN_S = 120 -- danach alle 2–5 min

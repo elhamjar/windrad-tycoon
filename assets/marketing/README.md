@@ -1,15 +1,16 @@
 # Roblox-Bilder
 
-Gerendert aus dem Blender-Windrad (`assets/blender/windrad_turbine.blend`) mit `make_marketing.py` (EEVEE, Blender 5.x):
+Tycoon-Promobilder ohne Text: Diorama-Insel mit Windrädern, Häusern und Straße, jubelnder Bauarbeiter, Goldmünzen und Geldstapel.
+Gerendert mit `make_promo.py` (Blender 5.x, Cycles) aus dem Windrad-Modell `assets/blender/windrad_turbine.blend`:
 
 ```
-blender --background ../blender/windrad_turbine.blend --python make_marketing.py
-blender --background ../blender/windrad_turbine.blend --python make_marketing.py -- icon_day header_day
+blender --background ../blender/windrad_turbine.blend --python make_promo.py
+blender --background ../blender/windrad_turbine.blend --python make_promo.py -- icon_hero header_day
 ```
+
+Schnelle Probe: `PROMO_SAMPLES=16 PROMO_PCT=50` davor setzen.
 
 | Datei | Größe | Verwendung auf Roblox |
 | --- | --- | --- |
-| `icon_1_day.png` … `icon_5_money.png` | 512 × 512 | Spiel-Icon (Creator Dashboard → Places → Icon); Roblox schneidet die Ecken rund |
-| `header_1_day.png`, `header_2_sunset.png`, `header_3_night.png` | 1920 × 1080 | Thumbnails (16:9), erstes Bild = Titelbild der Spielseite |
-
-Spielname im Bild: `TITLE` im Skript (Platzhalter „WIND PARK TYCOON“), Slogan: `TAGLINE`. Schrift: Impact aus Windows, sonst Blender-Standardschrift.
+| `promo_icon_1_hero.png` … `promo_icon_5_storm.png` | 512 × 512 | Spiel-Icon (Creator Dashboard → Places → Icon); Roblox schneidet die Ecken rund |
+| `promo_header_1_day.png`, `promo_header_2_sunset.png`, `promo_header_3_night.png` | 1920 × 1080 | Thumbnails (16:9), erstes Bild = Titelbild der Spielseite |

@@ -333,6 +333,8 @@ function HudController.start()
 	toast.Position = UDim2.new(0.5, 0, 0, 60)
 	toast.TextXAlignment = Enum.TextXAlignment.Center
 	toast.BackgroundColor3 = Color3.fromRGB(150, 40, 40)
+	toast.TextWrapped = true
+	toast.AutomaticSize = Enum.AutomaticSize.Y -- lange Meldungen (Willkommen zurück) brechen um statt abgeschnitten zu werden
 	toast.Visible = false
 	corner(toast, 10)
 	-- Hinweis und Meldung liegen über dem Aufgaben-Panel, falls es sie auf schmalen Bildschirmen überdeckt
@@ -643,15 +645,19 @@ function HudController.start()
 	end
 	local questToggle = toggles[1]
 	-- Zähler hängt über der Ecke, damit er den schmalen Knopftext nicht verdeckt
-	local badge = label(questToggle, UDim2.fromOffset(22, 22), 14)
-	badge.AnchorPoint = Vector2.new(1, 0)
-	badge.Position = UDim2.new(1, 8, 0, -8)
-	badge.ZIndex = 2
-	badge.TextXAlignment = Enum.TextXAlignment.Center
-	badge.BackgroundColor3 = Color3.fromRGB(220, 50, 60)
-	badge.BackgroundTransparency = 0
-	badge.Visible = false
-	corner(badge, 11)
+	local function newBadge(parent: GuiObject): TextLabel
+		local b = label(parent, UDim2.fromOffset(22, 22), 14)
+		b.AnchorPoint = Vector2.new(1, 0)
+		b.Position = UDim2.new(1, 8, 0, -8)
+		b.ZIndex = 2
+		b.TextXAlignment = Enum.TextXAlignment.Center
+		b.BackgroundColor3 = Color3.fromRGB(220, 50, 60)
+		b.BackgroundTransparency = 0
+		b.Visible = false
+		corner(b, 11)
+		return b
+	end
+	local badge = newBadge(questToggle)
 
 	-- Kaufleiste: breit = eine Reihe unten Mitte; Touch oder schmal = 2×2 rechts über dem Sprungknopf,
 	-- damit links unten der Daumenstick frei bleibt.
@@ -676,6 +682,7 @@ function HudController.start()
 		showPanel(upgradesPanel)
 	end)
 	upgrades.Text = "Upgrades"
+	local upBadge = newBadge(upgrades)
 	for i, b in { buyOne, buyTen, repair, upgrades } do
 		b.LayoutOrder = i
 	end
@@ -689,6 +696,9 @@ function HudController.start()
 		grid.CellSize = UDim2.fromOffset(cell.X, cell.Y)
 		local barW, barH = cols * cell.X + (cols - 1) * 8, rows * cell.Y + (rows - 1) * 8
 		barFrame.Size = UDim2.fromOffset(barW, barH)
+		-- Unter 600 px würde der Hinweis oben Mitte das Kennzahlen-Panel verdecken: darunter setzen
+		local hintTop = if width < 600 then 12 + stats.AbsoluteSize.Y + 8 else 12
+		local toastBottom = hintTop + 48 + 56 + 8 -- unter Hinweis und (zweizeiliger) Meldung bleibt das Panel
 		-- Das Panel liegt nie über der Kaufleiste: breit darüber, hochkant über der 2×2-Leiste, quer links daneben
 		local panelW, room
 		if compact then
@@ -697,7 +707,9 @@ function HudController.start()
 			if height > width then
 				upgradesPanel.AnchorPoint = Vector2.new(0.5, 1)
 				upgradesPanel.Position = UDim2.new(0.5, 0, 1, -(JUMP_CLEARANCE + barH + 8))
-				panelW, room = math.min(420, width - 16), height - JUMP_CLEARANCE - barH - 20
+				-- hochkant höchstens gut die halbe Höhe, damit der Park sichtbar bleibt
+				local bottomY = height - JUMP_CLEARANCE - barH - 8
+				panelW, room = math.min(420, width - 16), math.min(bottomY - toastBottom, height * 0.5)
 			else
 				upgradesPanel.AnchorPoint = Vector2.new(1, 0.5)
 				upgradesPanel.Position = UDim2.new(1, -(barW + 16), 0.5, 0)
@@ -708,11 +720,9 @@ function HudController.start()
 			barFrame.Position = UDim2.new(0.5, 0, 1, -12)
 			upgradesPanel.AnchorPoint = Vector2.new(0.5, 1)
 			upgradesPanel.Position = UDim2.new(0.5, 0, 1, -(TOUCH + 28))
-			panelW, room = math.min(420, width - 16), height - TOUCH - 40
+			panelW, room = math.min(420, width - 16), height - TOUCH - 28 - toastBottom
 		end
 		upgradesPanel.Size = UDim2.fromOffset(panelW, math.max(TOUCH + 16, math.min(rowCount * (TOUCH + 8) + 8, room)))
-		-- Unter 600 px würde der Hinweis oben Mitte das Kennzahlen-Panel verdecken: darunter setzen
-		local hintTop = if width < 600 then 12 + stats.AbsoluteSize.Y + 8 else 12
 		hint.Size = UDim2.fromOffset(math.min(460, width - 16), 40)
 		hint.Position = UDim2.new(0.5, 0, 0, hintTop)
 		toast.Size = UDim2.fromOffset(math.min(360, width - 16), 32)
@@ -859,12 +869,15 @@ function HudController.start()
 			local p = tonumber(prices[kind])
 			return if p and p >= 0 then p else nil
 		end
+		local affordable = 0 -- Zähler am Upgrades-Knopf: was man sich jetzt leisten kann
 		for _, entry in UPGRADES do
 			local row = upgradeRows[entry.kind]
 			local cost = priceOf(entry.kind)
 			row.info.Text = ("%s  Lv %d\n%s"):format(entry.name, levels[entry.kind], effect[entry.kind])
 			row.buy.Text = if cost then fmt(cost) else "MAX"
-			setEnabled(row.buy, loaded and cost ~= nil and cash >= cost)
+			local ok = loaded and cost ~= nil and cash >= cost
+			setEnabled(row.buy, ok)
+			affordable += if ok then 1 else 0
 		end
 
 		-- Fehlt ShipCost (noch nicht gesetzt), gilt es als Maximum statt als Gratis-Kauf
@@ -932,10 +945,14 @@ function HudController.start()
 				else x.desc
 			row.info.Text = ("%s  Lv %d\n%s"):format(x.name, lvl, extraText)
 			row.buy.Text = if cost then fmt(cost) else "MAX"
-			setEnabled(row.buy, loaded and cost ~= nil and cash >= cost)
+			local ok = loaded and cost ~= nil and cash >= cost
+			setEnabled(row.buy, ok)
 			local frame = row.buy.Parent :: Frame
 			frame.Visible = tonumber(prices[x.kind]) ~= -2 -- an diesem Standort nicht angeboten
+			affordable += if ok and frame.Visible then 1 else 0
 		end
+		upBadge.Text = tostring(affordable)
+		upBadge.Visible = affordable > 0
 
 		-- M7: Wasserstoff
 		local h2 = num("H2")
@@ -1207,20 +1224,41 @@ function HudController.start()
 		end
 	end)
 
-	local toastId = 0
-	Remotes.event("Notify").OnClientEvent:Connect(function(message: unknown)
+	-- Meldungen nacheinander statt sich gegenseitig zu überschreiben (Willkommen zurück + Tagesbonus beim Beitritt);
+	-- Farbe nach Art. Höchstens TOAST_QUEUE warten, bei mehr fällt die älteste wartende weg.
+	local TOAST_COLORS = {
+		success = Color3.fromRGB(40, 130, 70),
+		info = Color3.fromRGB(40, 90, 150),
+		error = Color3.fromRGB(150, 40, 40),
+	}
+	local TOAST_QUEUE = 4
+	local queue: { { text: string, color: Color3 } } = {}
+	local showing = false
+	local function nextToast()
+		local item = table.remove(queue, 1)
+		if not item then
+			showing = false
+			toast.Visible = false
+			return
+		end
+		showing = true
+		toast.Text = item.text
+		toast.BackgroundColor3 = item.color
+		toast.Visible = true
+		task.delay(2.5, nextToast)
+	end
+	Remotes.event("Notify").OnClientEvent:Connect(function(message: unknown, kind: unknown)
 		if type(message) ~= "string" then
 			return
 		end
-		toastId += 1
-		local id = toastId
-		toast.Text = string.sub(message, 1, 120)
-		toast.Visible = true
-		task.delay(3, function()
-			if toastId == id then
-				toast.Visible = false
-			end
-		end)
+		if #queue >= TOAST_QUEUE then
+			table.remove(queue, 1)
+		end
+		local color = if type(kind) == "string" and TOAST_COLORS[kind] then TOAST_COLORS[kind] else TOAST_COLORS.error
+		table.insert(queue, { text = string.sub(message, 1, 160), color = color })
+		if not showing then
+			nextToast()
+		end
 	end)
 end
 

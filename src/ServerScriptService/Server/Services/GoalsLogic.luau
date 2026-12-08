@@ -213,6 +213,23 @@ function GoalsLogic.catchGull(data: Data): number
 	return reward
 end
 
+-- M11: AFK-Lounge. Bonus für `seconds` Sekunden in der Lounge; schreibt gut und liefert den Betrag.
+function GoalsLogic.afkReward(data: Data, seconds: number): number
+	local reward = math.round(math.max(WindConfig.AFK_MIN_EPS, GoalsLogic.typicalEps(data) * WindConfig.AFK_RATE) * seconds)
+	data.money += reward
+	return reward
+end
+
+-- M11: Arcade. Punkte werden auf die Spielzeit gedeckelt (der Client kann sie nicht beweisen).
+-- Liefert (Lohn, anerkannte Punkte); schreibt den Lohn gut.
+function GoalsLogic.arcadeReward(data: Data, score: number, elapsed: number): (number, number)
+	local cap = math.min(WindConfig.ARCADE_MAX_SCORE, math.floor(math.max(0, elapsed) / WindConfig.ARCADE_GAP_S))
+	local points = math.clamp(math.floor(score), 0, cap)
+	local reward = math.round(math.max(WindConfig.ARCADE_MIN_POINT, GoalsLogic.typicalEps(data) * WindConfig.ARCADE_POINT_S) * points)
+	data.money += reward
+	return reward, points
+end
+
 -- M8: Adventskalender. Tag im Dezember nach UTC (1..24, sonst 0) und Jahr.
 function GoalsLogic.adventDay(now: number): (number, number)
 	local t = os.date("!*t", now) :: any

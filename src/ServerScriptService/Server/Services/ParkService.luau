@@ -19,6 +19,7 @@ local Remotes = require(Shared.Remotes)
 local Tech = require(Shared.Tech)
 local TurbineEconomy = require(Shared.TurbineEconomy)
 
+local AfkService = require(script.Parent.AfkService)
 local DataService = require(script.Parent.DataService)
 local GoalsLogic = require(script.Parent.GoalsLogic)
 local GullService = require(script.Parent.GullService)
@@ -31,6 +32,7 @@ local TechLogic = require(script.Parent.TechLogic)
 local TurbineBuilder = require(script.Parent.TurbineBuilder)
 local WeatherService = require(script.Parent.WeatherService)
 local WindSchema = require(script.Parent.WindSchema)
+local WorldBuilder = require(script.Parent.WorldBuilder)
 
 type Park = {
 	data: WindSchema.Data,
@@ -751,6 +753,26 @@ function ParkService.init()
 	end, function(player: Player)
 		local park = parks[player]
 		return park ~= nil and Tech.perk(park.data, "gull") > 0
+	end)
+
+	-- M11: AFK-Lounge und Arcade (Welt steht schon: Main baut sie vor ParkService.init)
+	AfkService.init(Workspace:FindFirstChild("World") or Workspace, WorldBuilder.LAND_TOP, function(player: Player)
+		return parks[player] ~= nil
+	end, function(player: Player, s: number)
+		local park = parks[player]
+		if park then
+			local reward = GoalsLogic.afkReward(park.data, s)
+			Remotes.event("Notify"):FireClient(player, ("AFK bonus: +%d cr"):format(reward), "info")
+			refresh(player, park)
+		end
+	end, function(player: Player, score: number, elapsed: number)
+		local park = parks[player]
+		if park then
+			local reward, points = GoalsLogic.arcadeReward(park.data, score, elapsed)
+			Remotes.event("Notify"):FireClient(player, ("Gull Glide: %d points, +%d cr"):format(points, reward),
+				if reward > 0 then "success" else "info")
+			refresh(player, park)
+		end
 	end)
 
 	local function stormText(park: Park): string

@@ -100,6 +100,19 @@ WindConfig.GULL_MIN = 500 -- Fang: max(GULL_MIN, typisch · GULL_S)
 WindConfig.GULL_S = 60
 WindConfig.GULL_REACH = 20 -- studs, ProximityPrompt-Reichweite (Server prüft mit Toleranz)
 
+-- M11: AFK-Lounge neben dem Spawn: wer drinsteht, bekommt alle AFK_PAY_S einen Bonus zusätzlich zum Park-Ertrag.
+-- Bonus je s = max(AFK_MIN_EPS, typisch · AFK_RATE). Angebrochene Intervalle beim Verlassen verfallen.
+WindConfig.AFK_RATE = 0.25
+WindConfig.AFK_MIN_EPS = 2
+WindConfig.AFK_PAY_S = 30
+-- M11: Arcade „Gull Glide“ (Client-Minispiel). Server deckelt die Punkte auf die gespielte Zeit:
+-- höchstens floor(Spielzeit / ARCADE_GAP_S) und ARCADE_MAX_SCORE. Lohn je Punkt = max(ARCADE_MIN_POINT, typisch · ARCADE_POINT_S).
+WindConfig.ARCADE_GAP_S = 1.4 -- Client braucht ~1.6 s je Hindernis; etwas Toleranz für Latenz
+WindConfig.ARCADE_MAX_SCORE = 50
+WindConfig.ARCADE_MIN_POINT = 10
+WindConfig.ARCADE_POINT_S = 1 -- perfektes Spiel ≈ 0.7 × Park-Ertrag: Bonus, kein Ersatz fürs Bauen
+WindConfig.ARCADE_REACH = 16 -- studs: Start nur am Automaten
+
 -- M4: Manager (Original Z. 823–835, 1673–1716, 1767–1817). Zustand 0 = nicht eingestellt, 1 = an, 2 = pausiert.
 WindConfig.MGR_COST = { build = 50000, repair = 60000 } -- Bauleiter, Werkstattleiter
 WindConfig.MGR_HZ = 1 -- Manager entscheiden einmal je s (nicht in jedem Takt)

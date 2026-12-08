@@ -30,6 +30,8 @@ local NAMES = {
 	"SellH2", -- C2S: () Wasserstoff aus dem Lager verkaufen (M7)
 	"SetSkin", -- C2S: (id) Lackierung aus WindConfig.SKINS wählen (M8, nur freigeschaltete)
 	"OpenDoor", -- C2S: () nächstes Adventstürchen öffnen (M8)
+	"ArcadeStart", -- C2S: () Runde „Gull Glide“ am Automaten beginnen (M11; Server merkt sich die Startzeit)
+	"ArcadeEnd", -- C2S: (score) Runde beenden; Server deckelt die Punkte auf die Spielzeit (M11)
 }
 
 local Remotes = {}

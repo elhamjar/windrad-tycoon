@@ -761,16 +761,16 @@ function ParkService.init()
 	end, function(player: Player, s: number)
 		local park = parks[player]
 		if park then
-			local reward = GoalsLogic.afkReward(park.data, s)
-			Remotes.event("Notify"):FireClient(player, ("AFK bonus: +%d cr"):format(reward), "info")
+			-- ohne Meldung (käme alle 30 s): die Lounge-Pille zeigt den letzten Bonus
+			player:SetAttribute("AfkLast", GoalsLogic.afkReward(park.data, s))
 			refresh(player, park)
 		end
 	end, function(player: Player, score: number, elapsed: number)
 		local park = parks[player]
 		if park then
 			local reward, points = GoalsLogic.arcadeReward(park.data, score, elapsed)
-			Remotes.event("Notify"):FireClient(player, ("Gull Glide: %d points, +%d cr"):format(points, reward),
-				if reward > 0 then "success" else "info")
+			-- Das Spielfenster liegt über den Meldungen: Ergebnis als Attribut, ArcadeController zeigt es an
+			player:SetAttribute("ArcadeResult", ("%d:%d:%d"):format(points, reward, math.floor(os.clock() * 10)))
 			refresh(player, park)
 		end
 	end)

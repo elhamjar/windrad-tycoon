@@ -441,6 +441,29 @@ function HudController.start()
 	streak.AutomaticSize = Enum.AutomaticSize.Y
 	streak.TextWrapped = true
 	streak.TextColor3 = MUTED
+	-- Feinschliff: auf schmalen Bildschirmen (< 600 px) startet die Karte eingeklappt: Geld, Ertrag, Wind,
+	-- Wetter und Gastmodus bleiben, Uhrzeit/Schiffe/Turbinen/Serie per Pfeil oben rechts.
+	local statsOpen = true
+	local statsAuto = false -- Startzustand je nach Breite nur einmal setzen
+	local statsToggle = Instance.new("TextButton")
+	statsToggle.Size = UDim2.fromOffset(36, 36)
+	statsToggle.Position = UDim2.fromOffset(12 + 240 - 40, 16)
+	statsToggle.BackgroundTransparency = 1
+	statsToggle.Font = FONT_BOLD
+	statsToggle.TextSize = 20
+	statsToggle.TextColor3 = MUTED
+	statsToggle.ZIndex = 5
+	statsToggle.Visible = false
+	statsToggle.Parent = gui
+	local function applyDetails()
+		clock.Visible, count.Visible, streak.Visible = statsOpen, statsOpen, statsOpen
+		ships.Visible = statsOpen and ships.Text ~= ""
+		statsToggle.Text = if statsOpen then "▴" else "▾"
+	end
+	statsToggle.Activated:Connect(function()
+		statsOpen = not statsOpen
+		applyDetails()
+	end)
 
 	-- Hinweis und Meldungen oben Mitte (gleiche Fläche und Linie wie die Panels)
 	local function banner(textSize: number): TextLabel
@@ -846,6 +869,12 @@ function HudController.start()
 	local function layout()
 		local width, height = gui.AbsoluteSize.X, gui.AbsoluteSize.Y
 		local compact = UserInputService.TouchEnabled or width < 600
+		statsToggle.Visible = compact
+		if not statsAuto and width > 0 then
+			statsAuto = true
+			statsOpen = width >= 600
+			applyDetails()
+		end
 		local cell = if compact then Vector2.new(100, TOUCH_COMPACT) else Vector2.new(120, TOUCH)
 		local cols = if compact then 2 else 4
 		local rows = 4 / cols
@@ -995,7 +1024,7 @@ function HudController.start()
 		else
 			ships.Text = ""
 		end
-		ships.Visible = ships.Text ~= ""
+		applyDetails()
 
 		local upOpen, questOpen, mgrOpen = upgradesPanel.Visible, questPanel.Visible, managerPanel.Visible
 
@@ -1505,19 +1534,50 @@ function HudController.start()
 		toast.Visible = true
 		task.delay(2.5, nextToast)
 	end
-	Remotes.event("Notify").OnClientEvent:Connect(function(message: unknown, kind: unknown)
-		if type(message) ~= "string" then
-			return
-		end
+	local function pushToast(message: string, kind: string?)
 		if #queue >= TOAST_QUEUE then
 			table.remove(queue, 1)
 		end
-		local color = if type(kind) == "string" and TOAST_COLORS[kind] then TOAST_COLORS[kind] else TOAST_COLORS.error
+		local color = if kind and TOAST_COLORS[kind] then TOAST_COLORS[kind] else TOAST_COLORS.error
 		table.insert(queue, { text = string.sub(message, 1, 160), color = color })
 		if not showing then
 			nextToast()
 		end
+	end
+	Remotes.event("Notify").OnClientEvent:Connect(function(message: unknown, kind: unknown)
+		if type(message) == "string" then
+			pushToast(message, if type(kind) == "string" then kind else nil)
+		end
 	end)
+
+	-- Feinschliff: neu freigeschaltete Lackierung melden (erster Wert nach dem Laden ist nur der Bestand)
+	local knownSkins: { [string]: boolean }? = nil
+	local function onSkinOk()
+		local raw = player:GetAttribute("SkinOk")
+		if type(raw) ~= "string" then
+			return
+		end
+		local ok, ids = pcall(HttpService.JSONDecode, HttpService, raw)
+		if not ok or type(ids) ~= "table" then
+			return
+		end
+		local seen: { [string]: boolean } = {}
+		for _, id in ids do
+			if type(id) == "string" then
+				seen[id] = true
+				if knownSkins and not knownSkins[id] then
+					for _, skin in WindConfig.SKINS do
+						if skin.id == id then
+							pushToast(("New paint unlocked: %s! Try it under Company → Paint."):format(skin.name), "success")
+						end
+					end
+				end
+			end
+		end
+		knownSkins = seen
+	end
+	player:GetAttributeChangedSignal("SkinOk"):Connect(onSkinOk)
+	onSkinOk()
 end
 
 return HudController

@@ -8,6 +8,7 @@ local ContextActionService = game:GetService("ContextActionService")
 local Players = game:GetService("Players")
 local ProximityPromptService = game:GetService("ProximityPromptService")
 local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
 
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Remotes = require(Shared.Remotes)
@@ -40,6 +41,8 @@ local gull: Frame
 local scoreLabel: TextLabel
 local message: TextLabel
 local againButton: TextButton
+local wing: Frame
+local best = 0 -- Rekord dieser Sitzung
 
 local state = "closed" -- closed | ready | playing | over
 local y, vy, score = 0.5, 0, 0
@@ -112,7 +115,8 @@ end
 
 local function gameOver()
 	state = "over"
-	message.Text = ("Score %d"):format(score)
+	best = math.max(best, score)
+	message.Text = ("Score %d  ·  Best %d"):format(score, best)
 	message.Visible = true
 	againButton.Visible = true
 	Remotes.event("ArcadeEnd"):FireServer(score)
@@ -125,6 +129,8 @@ local function flap()
 	end
 	if state == "playing" then
 		vy = FLAP
+		wing.Rotation = -35 -- Flügelschlag, federt zurück
+		TweenService:Create(wing, TweenInfo.new(0.25, Enum.EasingStyle.Quad), { Rotation = 0 }):Play()
 	end
 end
 
@@ -251,7 +257,7 @@ local function buildGui(playerGui: PlayerGui)
 	gull.ZIndex = 3
 	gull.Parent = field
 	corner(gull, 999)
-	local wing = Instance.new("Frame")
+	wing = Instance.new("Frame")
 	wing.AnchorPoint = Vector2.new(0.5, 0.5)
 	wing.Position = UDim2.fromScale(0.35, 0.45)
 	wing.Size = UDim2.fromScale(0.9, 0.35)
@@ -305,7 +311,7 @@ local function buildLoungePill(player: Player, playerGui: PlayerGui)
 	local pill = Instance.new("TextLabel")
 	pill.AnchorPoint = Vector2.new(0.5, 0)
 	pill.Position = UDim2.new(0.5, 0, 0, 64)
-	pill.Size = UDim2.fromOffset(240, 34)
+	pill.Size = UDim2.fromOffset(300, 34)
 	pill.BackgroundColor3 = PANEL
 	pill.BackgroundTransparency = 0.15
 	pill.Font = FONT_BOLD
@@ -318,10 +324,13 @@ local function buildLoungePill(player: Player, playerGui: PlayerGui)
 		local left = player:GetAttribute("AfkLeft")
 		pill.Visible = type(left) == "number"
 		if type(left) == "number" then
-			pill.Text = ("AFK bonus in %d s"):format(left)
+			local last = player:GetAttribute("AfkLast")
+			pill.Text = if type(last) == "number" then ("AFK bonus in %d s  ·  last +%d cr"):format(left, last)
+				else ("AFK bonus in %d s"):format(left)
 		end
 	end
 	player:GetAttributeChangedSignal("AfkLeft"):Connect(update)
+	player:GetAttributeChangedSignal("AfkLast"):Connect(update)
 	update()
 	screen.Parent = playerGui
 end
@@ -331,6 +340,14 @@ function ArcadeController.start()
 	local playerGui = player:WaitForChild("PlayerGui") :: PlayerGui
 	buildGui(playerGui)
 	buildLoungePill(player, playerGui)
+	-- Lohn vom Server ("Punkte:cr:Stempel") an die Ergebniszeile hängen
+	player:GetAttributeChangedSignal("ArcadeResult"):Connect(function()
+		local result = player:GetAttribute("ArcadeResult")
+		local reward = if type(result) == "string" then tonumber(string.match(result, "^%d+:(%d+):")) else nil
+		if state == "over" and reward then
+			message.Text = ("Score %d  ·  Best %d  ·  +%d cr"):format(score, best, reward)
+		end
+	end)
 	ProximityPromptService.PromptTriggered:Connect(function(prompt: ProximityPrompt)
 		if prompt:GetAttribute("Arcade") then
 			open()

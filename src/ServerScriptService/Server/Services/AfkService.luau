@@ -192,6 +192,7 @@ function AfkService.init(parent: Instance, top: number, isReady: (Player) -> boo
 				elseif seconds[player] then
 					seconds[player] = nil
 					player:SetAttribute("AfkLeft", nil)
+					player:SetAttribute("AfkLast", nil)
 				end
 			end
 		end

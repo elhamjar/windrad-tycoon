@@ -57,30 +57,35 @@ function RotorController.start()
 		local globalWind = if type(wind) == "number" then wind else 0
 		local pfByOwner: { [Player]: number } = {}
 		local spinning = 0
-		for model, rotor in rotors do
-			if spinning >= WindConfig.ROTOR_MAX_SPINNING then
-				break
-			end
-			if rotor.owner == nil or rotor.owner.Parent == nil then
-				rotor.owner = ownerOf(model) -- selten: Besitzer war beim Hinzufügen noch nicht auflösbar
-			end
-			local owner = rotor.owner
-			if owner and model:GetAttribute("Stopped") ~= true then
-				local range = if owner == me then WindConfig.ROTOR_VIEW_OWN else WindConfig.ROTOR_VIEW_OTHER
-				if (rotor.base.Position - eye).Magnitude <= range then
-					local pf = pfByOwner[owner]
-					if pf == nil then
-						-- Wind am Park des Besitzers: geschützte Parks drehen im Sturm weiter
-						local parkWind = owner:GetAttribute("ParkWind")
-						pf = PowerCurve.turbinePf(if type(parkWind) == "number" then parkWind else globalWind, tonumber(owner:GetAttribute("Rotor")) or 0,
-							tonumber(owner:GetAttribute("Tower")) or 0, tonumber(owner:GetAttribute("CutOut")))
-						pfByOwner[owner] = pf
-					end
-					if pf > 0 then
-						spinning += 1
-						rotor.angle = (rotor.angle + dt * WindConfig.ROTOR_SPIN_MAX * pf) % (math.pi * 2)
-						rotor.hub.CFrame = rotor.base * CFrame.Angles(0, 0, rotor.angle)
-					end
+		-- zwei Durchgänge: eigene Rotoren zuerst, damit die Obergrenze nie die eigenen stehen lässt
+		for pass = 1, 2 do
+			for model, rotor in rotors do
+				if spinning >= WindConfig.ROTOR_MAX_SPINNING then
+					break
+				end
+				if rotor.owner == nil or rotor.owner.Parent == nil then
+					rotor.owner = ownerOf(model) -- selten: Besitzer war beim Hinzufügen noch nicht auflösbar
+				end
+				local owner = rotor.owner
+				if owner == nil or (owner == me) ~= (pass == 1) then
+					continue
+				end
+				local range = if pass == 1 then WindConfig.ROTOR_VIEW_OWN else WindConfig.ROTOR_VIEW_OTHER
+				if (rotor.base.Position - eye).Magnitude > range or model:GetAttribute("Stopped") == true then
+					continue
+				end
+				local pf = pfByOwner[owner]
+				if pf == nil then
+					-- Wind am Park des Besitzers: geschützte Parks drehen im Sturm weiter
+					local parkWind = owner:GetAttribute("ParkWind")
+					pf = PowerCurve.turbinePf(if type(parkWind) == "number" then parkWind else globalWind, tonumber(owner:GetAttribute("Rotor")) or 0,
+						tonumber(owner:GetAttribute("Tower")) or 0, tonumber(owner:GetAttribute("CutOut")))
+					pfByOwner[owner] = pf
+				end
+				if pf > 0 then
+					spinning += 1
+					rotor.angle = (rotor.angle + dt * WindConfig.ROTOR_SPIN_MAX * pf) % (math.pi * 2)
+					rotor.hub.CFrame = rotor.base * CFrame.Angles(0, 0, rotor.angle)
 				end
 			end
 		end

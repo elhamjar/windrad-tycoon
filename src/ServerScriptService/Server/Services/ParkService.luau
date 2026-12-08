@@ -50,6 +50,7 @@ type Park = {
 	eventLeft: number,
 	away: number, -- M7: Ertrag je s der Parks an anderen Standorten
 	pass: boolean, -- M8: Gamepass SKIN_PASS_ID gehört dem Spieler (geprüft beim Laden und nach dem Kauf)
+	jsonAt: number, -- M10: os.clock() der letzten JSON-Attribute (publish)
 }
 
 local ParkService = {}
@@ -106,8 +107,13 @@ local function sheltered(park: Park): boolean
 	return #park.data.turbines < WindConfig.EVENTS_MIN_TURBINES
 end
 
-local function publish(player: Player, park: Park)
+local function publish(player: Player, park: Park, ticking: boolean)
 	local data = park.data
+	-- JSON-Attribute (Quests, Tech, Ppa …) im Takt höchstens 1×/s: sie gehen an alle Clients und ändern sich sonst 4×/s
+	local slow = not ticking or os.clock() - park.jsonAt >= 1
+	if slow then
+		park.jsonAt = os.clock()
+	end
 	local broken = 0
 	for _, t in data.turbines do
 		if t.down then
@@ -135,7 +141,7 @@ local function publish(player: Player, park: Park)
 	setAttr(player, "Tutorial", data.tutorial)
 	setAttr(player, "RepairLeft", math.ceil(soonest))
 	setAttr(player, "RepairCost", if repairIndex then repairCost else -1)
-	setAttr(player, "Quests", HttpService:JSONEncode(GoalsLogic.questView(data)))
+	if slow then setAttr(player, "Quests", HttpService:JSONEncode(GoalsLogic.questView(data))) end
 	setAttr(player, "Streak", data.daily.streak)
 	setAttr(player, "Achievements", GoalsLogic.achCount(data))
 	setAttr(player, "AchTotal", GoalsLogic.ACH_TOTAL)
@@ -163,13 +169,13 @@ local function publish(player: Player, park: Park)
 	setAttr(player, "RepowerGain", Tech.prestigeGain(data.earned))
 	setAttr(player, "Earned", math.floor(data.earned))
 	setAttr(player, "Autopilot", data.autoOn)
-	setAttr(player, "Tech", HttpService:JSONEncode(TechLogic.view(data, os.time())))
+	if slow then setAttr(player, "Tech", HttpService:JSONEncode(TechLogic.view(data, os.time()))) end
 	-- M6: Ausbaustufen, Batterie, Solar, Versicherung, Liefervertrag, LiDAR-Vorhersage
 	local levels = {}
 	for _, x in WindConfig.EXTRAS do
 		levels[x.kind] = (data :: any)[x.kind]
 	end
-	setAttr(player, "Levels", HttpService:JSONEncode(levels))
+	if slow then setAttr(player, "Levels", HttpService:JSONEncode(levels)) end
 	setAttr(player, "BatMax", math.round(Tech.batteryMwh(data)))
 	setAttr(player, "BatSoc", math.round(math.min(data.soc, Tech.batteryMwh(data))))
 	setAttr(player, "SolarMw", math.round(park.solar * 10) / 10)
@@ -190,11 +196,13 @@ local function publish(player: Player, park: Park)
 			end
 		end
 	end
-	setAttr(player, "Ppa", HttpService:JSONEncode({
-		cur = if cur then { name = curName, f = cur.f, left = math.max(0, cur.untilAt - now) } else nil,
-		offers = offers,
-		renew = WindConfig.PPA_WINDOW_S - now % WindConfig.PPA_WINDOW_S,
-	}))
+	if slow then
+		setAttr(player, "Ppa", HttpService:JSONEncode({
+			cur = if cur then { name = curName, f = cur.f, left = math.max(0, cur.untilAt - now) } else nil,
+			offers = offers,
+			renew = WindConfig.PPA_WINDOW_S - now % WindConfig.PPA_WINDOW_S,
+		}))
+	end
 	setAttr(player, "Forecast", park.forecast)
 	setAttr(player, "ForecastIn", park.forecastIn)
 	-- M7: Standort, Freischaltungen, Preise am Standort, Wasserstoff, Parks an anderen Standorten
@@ -210,7 +218,7 @@ local function publish(player: Player, park: Park)
 			table.insert(unlocked, s.id)
 		end
 	end
-	setAttr(player, "Sites", HttpService:JSONEncode(unlocked))
+	if slow then setAttr(player, "Sites", HttpService:JSONEncode(unlocked)) end
 	setAttr(player, "NextSea", TechLogic.nextSite(data, false) or "")
 	setAttr(player, "NextLand", TechLogic.nextSite(data, true) or "")
 	local prices = {}
@@ -220,7 +228,7 @@ local function publish(player: Player, park: Park)
 	for _, x in WindConfig.EXTRAS do
 		prices[x.kind] = if ParkLogic.offered(data, x.kind) then ParkLogic.upgradePrice(data, x.kind) or -1 else -2 -- -2: nicht hier
 	end
-	setAttr(player, "Prices", HttpService:JSONEncode(prices))
+	if slow then setAttr(player, "Prices", HttpService:JSONEncode(prices)) end
 	setAttr(player, "Spec", data.spec)
 	setAttr(player, "H2", math.floor(data.h2))
 	setAttr(player, "ElyMw", TurbineEconomy.elyMw(data.ely))
@@ -233,7 +241,7 @@ local function publish(player: Player, park: Park)
 			table.insert(skinOk, skin.id)
 		end
 	end
-	setAttr(player, "SkinOk", HttpService:JSONEncode(skinOk))
+	if slow then setAttr(player, "SkinOk", HttpService:JSONEncode(skinOk)) end
 	setAttr(player, "PassId", WindConfig.SKIN_PASS_ID)
 	setAttr(player, "HasPass", park.pass)
 	local adventDay, adventYear = GoalsLogic.adventDay(now)
@@ -272,6 +280,9 @@ local function repower(player: Player, park: Park, auto: boolean, land: boolean)
 		"success")
 	if unlocked then
 		task.delay(3.5, function() -- nach der ersten Meldung (Toast 3 s)
+			if player.Parent == nil then
+				return
+			end
 			Remotes.event("Notify"):FireClient(player, ("New site unlocked: %s. Open Company → Sites to go there.")
 				:format(Tech.SITES[unlocked].name), "success")
 		end)
@@ -305,9 +316,10 @@ local function checkGoals(player: Player, park: Park)
 	end
 end
 
-local function refresh(player: Player, park: Park)
+-- ticking: aus dem Servertakt (JSON-Attribute dann höchstens 1×/s); sonst nach einer Aktion sofort alles
+local function refresh(player: Player, park: Park, ticking: boolean?)
 	syncModels(park)
-	publish(player, park)
+	publish(player, park, ticking == true)
 end
 
 local function reply(player: Player, ok: boolean, message: string)
@@ -342,16 +354,28 @@ local function onAssigned(player: Player, plot: Model)
 		eventLeft = 0,
 		away = 0,
 		pass = false,
+		jsonAt = 0,
 	}
 	parks[player] = park
 	if WindConfig.SKIN_PASS_ID ~= 0 then
 		task.spawn(function()
-			local ok, owns = pcall(function()
-				return MarketplaceService:UserOwnsGamePassAsync(player.UserId, WindConfig.SKIN_PASS_ID)
-			end)
-			if ok and owns and parks[player] == park then
-				park.pass = true
-				refresh(player, park)
+			-- bis zu 3 Versuche: ein Fehler beim ersten Abruf darf den gekauften Pass nicht die ganze Sitzung sperren
+			for attempt = 1, 3 do
+				local ok, owns = pcall(function()
+					return MarketplaceService:UserOwnsGamePassAsync(player.UserId, WindConfig.SKIN_PASS_ID)
+				end)
+				if parks[player] ~= park then
+					return
+				end
+				if ok then
+					if owns then
+						park.pass = true
+						refresh(player, park)
+					end
+					return
+				end
+				warn(("[ParkService] Gamepass-Abfrage fehlgeschlagen (Versuch %d): %s"):format(attempt, tostring(owns)))
+				task.wait(attempt * 5)
 			end
 		end)
 	end
@@ -574,7 +598,7 @@ function ParkService.init()
 			return
 		end
 		if type(index) ~= "number" or index ~= math.floor(index) or index < 1 or index > #WindConfig.PPA_KINDS
-			or type(seenF) ~= "number" then
+			or type(seenF) ~= "number" or seenF ~= seenF or math.abs(seenF) == math.huge then
 			return
 		end
 		local park = parks[player]
@@ -828,7 +852,7 @@ function ParkService.init()
 						Remotes.event("Notify"):FireClient(player, ("Turbine #%d broke down in the storm."):format(index), "error")
 					end
 					checkGoals(player, park)
-					refresh(player, park)
+					refresh(player, park, true)
 					return nil
 				end)
 				if not ok then

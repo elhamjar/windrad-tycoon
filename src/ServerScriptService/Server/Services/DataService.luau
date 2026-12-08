@@ -148,8 +148,20 @@ local function load(player: Player, profile: Profile)
 		return
 	end
 
+	-- Spielstand noch auf einem anderen Server gesperrt (Absturz, langsamer Teleport): Gastmodus würde den
+	-- Fortschritt dieser Sitzung verwerfen, also lieber mit Hinweis zum Wiederbeitritt trennen.
+	local lockSeen = false
+	local function kickLocked(): boolean
+		if lockSeen and player.Parent and not profile.loaded then
+			warn(("[Data] Spielstand von %d bleibt gesperrt – Spieler getrennt"):format(userId))
+			player:Kick("Your save is still open on another server. Please rejoin in a minute.")
+			return true
+		end
+		return false
+	end
+
 	task.delay(LOAD_TIMEOUT, function()
-		if profiles[player] == profile and not profile.loaded then
+		if profiles[player] == profile and not profile.loaded and not kickLocked() then
 			warn(("[Data] Laden für %s dauert zu lange – Gastmodus"):format(player.Name))
 			profile.guest = true
 			finishLoading(player, profile)
@@ -205,12 +217,13 @@ local function load(player: Player, profile: Profile)
 				break -- Studio ohne API-Zugriff: nicht 30 s warten
 			end
 		elseif lockedOut then
+			lockSeen = true
 			warn(("[Data] Spielstand von %d ist noch auf einem anderen Server aktiv (Versuch %d)"):format(userId, attempt))
 		end
 		task.wait(2 ^ attempt)
 	end
 
-	if profile.loaded then
+	if profile.loaded or kickLocked() then
 		return
 	end
 	profile.guest = true

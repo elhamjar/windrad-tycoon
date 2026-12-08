@@ -152,6 +152,13 @@ def main():
         add_leaf_bones=False,
         bake_anim=False,
     )
+    # Die FBX speichert den Pfad der .blend (mit Benutzername): durch den Dateinamen ersetzen, gleiche Länge
+    fbx = os.path.join(OUT, "windrad_turbine.fbx")
+    data = open(fbx, "rb").read()
+    src = bpy.data.filepath.encode()
+    if src:
+        data = data.replace(src, os.path.basename(bpy.data.filepath).encode().ljust(len(src)))
+        open(fbx, "wb").write(data)
     for obj in (body, hub, blades):
         print("MESH", obj.name, "tris", sum(len(p.vertices) - 2 for p in obj.data.polygons), "dims", tuple(round(d, 2) for d in obj.dimensions))
 

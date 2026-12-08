@@ -16,6 +16,8 @@ os.makedirs(OUT, exist_ok=True)
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
+scene.render.use_stamp_filename = False  # sonst steht der lokale Pfad (Benutzername) im PNG-Text
+scene.render.use_stamp_note = False
 scene.render.engine = "BLENDER_EEVEE"
 scene.view_settings.view_transform = "Standard"
 try:

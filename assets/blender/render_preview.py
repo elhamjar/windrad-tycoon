@@ -8,6 +8,8 @@ from mathutils import Vector
 
 OUT = os.path.dirname(os.path.abspath(bpy.data.filepath))
 scene = bpy.context.scene
+scene.render.use_stamp_filename = False  # sonst steht der lokale Pfad (Benutzername) im PNG-Text
+scene.render.use_stamp_note = False
 scene.render.engine = "BLENDER_WORKBENCH"
 scene.display.shading.light = "STUDIO"
 scene.display.shading.color_type = "SINGLE"

@@ -12,6 +12,8 @@ TITLE = "WIND PARK\nTYCOON"
 TAGLINE = "Build. Repair. Power the coast."
 OUT = os.path.dirname(os.path.abspath(__file__))
 scene = bpy.context.scene
+scene.render.use_stamp_filename = False  # sonst steht der lokale Pfad (Benutzername) im PNG-Text
+scene.render.use_stamp_note = False
 
 # ---------- Grundlagen ----------
 for eng in ("BLENDER_EEVEE", "BLENDER_EEVEE_NEXT"):

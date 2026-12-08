@@ -5,6 +5,7 @@
 -- Tag „Turbine“, Attribut Stopped (defekt oder in Reparatur).
 
 local CollectionService = game:GetService("CollectionService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local TurbineBuilder = {}
 
@@ -38,6 +39,62 @@ local function part(model: Model, name: string, size: Vector3, cframe: CFrame, p
 	return p
 end
 
+-- M11: Blender-Modell (assets/blender/make_turbine.py). Nach dem Import in Studio als
+-- ReplicatedStorage/Assets/TurbineMeshes (Model mit MeshParts Body, Hub, Blades; Pivot = Ursprung aus Blender)
+-- gespeichert, ersetzt es Turm, Gondel, Nabe und Blätter. Fehlt es, baut build() weiter aus Parts.
+-- MESH_YAW: Drehung um die Hochachse, falls der Import den Rotor nicht zum Meer (+Z) zeigen lässt.
+local MESH_YAW = 180
+local MESH_HUB_FWD = 3.6 -- Rotormitte vor der Turmachse (wie HUB_FWD im Blender-Skript)
+type MeshSet = { body: MeshPart, hub: MeshPart, blades: MeshPart }
+
+local function meshSet(): MeshSet?
+	local assets = ReplicatedStorage:FindFirstChild("Assets")
+	local set = assets and assets:FindFirstChild("TurbineMeshes")
+	local body = set and set:FindFirstChild("Body", true)
+	local hub = set and set:FindFirstChild("Hub", true)
+	local blades = set and set:FindFirstChild("Blades", true)
+	if body and body:IsA("MeshPart") and hub and hub:IsA("MeshPart") and blades and blades:IsA("MeshPart") then
+		return { body = body, hub = hub, blades = blades }
+	end
+	return nil
+end
+
+local function placeMesh(model: Model, template: MeshPart, name: string, pivot: CFrame, anchored: boolean): MeshPart
+	local m = template:Clone()
+	m.Name = name
+	m.Anchored = anchored
+	m.CanCollide, m.CanTouch, m.CanQuery = false, false, false
+	m.Massless = true
+	m.Color = WHITE
+	m.Material = Enum.Material.SmoothPlastic
+	m:PivotTo(pivot * CFrame.Angles(0, math.rad(MESH_YAW), 0))
+	m.Parent = model
+	return m
+end
+
+-- 6 Teile: Fundament (schon gebaut), Turm+Gondel (Mesh), Licht, Nabe (unsichtbarer Drehpunkt), Spinner, Blätter.
+-- Der Drehpunkt bleibt ein Part, damit RotorController unabhängig von der Mesh-Ausrichtung um lokal Z dreht.
+local function buildFromMeshes(model: Model, base: CFrame, parent: Instance, meshes: MeshSet): Model
+	model.PrimaryPart = placeMesh(model, meshes.body, "Tower", base * CFrame.new(0, 3, 0), true)
+	part(model, "Light", Vector3.new(0.8, 0.8, 0.8), base * CFrame.new(0, HUB_Y + 1.9, -2.5), {
+		Shape = Enum.PartType.Ball, Material = Enum.Material.Neon, Color = TurbineBuilder.COLOR_OK,
+		CanCollide = false, CanTouch = false, CastShadow = false,
+	})
+	local hub = part(model, "Hub", Vector3.new(0.4, 0.4, 0.4), base * CFrame.new(0, HUB_Y, MESH_HUB_FWD),
+		{ Transparency = 1, CanCollide = false, CanTouch = false, CanQuery = false, CastShadow = false })
+	local rotorParts: { [string]: MeshPart } = { Spinner = meshes.hub, Blade = meshes.blades }
+	for name, template in rotorParts do
+		local m = placeMesh(model, template, name, hub.CFrame, false)
+		local weld = Instance.new("WeldConstraint")
+		weld.Part0 = hub
+		weld.Part1 = m
+		weld.Parent = m
+	end
+	CollectionService:AddTag(model, "Turbine")
+	model.Parent = parent
+	return model
+end
+
 -- base: Fußpunkt auf der Meeresoberfläche (y = 0), ausgerichtet wie die Welt.
 function TurbineBuilder.build(index: number, base: CFrame, parent: Instance): Model
 	local model = Instance.new("Model")
@@ -50,6 +107,10 @@ function TurbineBuilder.build(index: number, base: CFrame, parent: Instance): Mo
 	local UPRIGHT = CFrame.Angles(0, 0, math.rad(90)) -- Zylinderachse (lokal X) nach oben
 	part(model, "Foundation", Vector3.new(5, 5.6, 5.6), base * UPRIGHT,
 		{ Shape = Enum.PartType.Cylinder, Color = Color3.fromRGB(226, 196, 70), CanTouch = false })
+	local meshes = meshSet()
+	if meshes then
+		return buildFromMeshes(model, base, parent, meshes)
+	end
 	local lowerLen, upperLen = 20, TOWER_TOP - 23
 	part(model, "Tower", Vector3.new(lowerLen, 2.4, 2.4), base * CFrame.new(0, 3 + lowerLen / 2, 0) * UPRIGHT,
 		{ Shape = Enum.PartType.Cylinder, CanTouch = false, CastShadow = false })

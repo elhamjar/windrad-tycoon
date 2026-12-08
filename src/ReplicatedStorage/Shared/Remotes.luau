@@ -14,7 +14,7 @@ local NAMES = {
 	"Notify", -- S2C: (text, kind) kurzer Hinweis
 	"BuyTurbines", -- C2S: (count) 1 oder 10
 	"Repair", -- C2S: () nächste Reparatur; Server wählt die Turbine
-	"BuyUpgrade", -- C2S: (kind) "rotor" | "gen" | "tower" | "cable"
+	"BuyUpgrade", -- C2S: (kind) "rotor" | "gen" | "tower" | "cable" | Art aus WindConfig.EXTRAS (M6)
 	"BuyShip", -- C2S: () ein weiteres Wartungsschiff
 	"ToggleContract", -- C2S: () Wartungsvertrag kaufen, danach an/pausieren
 	"ClaimQuest", -- C2S: (index) erledigte Tagesaufgabe 1..QUEST_COUNT abholen
@@ -24,6 +24,8 @@ local NAMES = {
 	"BuyPerk", -- C2S: (id) nächste Stufe eines Perks aus WindConfig.PERKS mit Know-how kaufen
 	"Repower", -- C2S: () Repowering (Prestige); der Client bestätigt vorher per zweitem Tippen
 	"ToggleAutopilot", -- C2S: () Autopilot an/aus (braucht Perk auto)
+	"ToggleInsurance", -- C2S: () Versicherung an/aus (M6)
+	"SignPpa", -- C2S: (index, f) Stromliefervertrag 1..#PPA_KINDS aus dem aktuellen Angebot zum angezeigten Preis f abschließen (M6)
 }
 
 local Remotes = {}

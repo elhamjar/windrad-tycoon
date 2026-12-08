@@ -29,9 +29,15 @@ function PowerCurve.turbinePf(wind: number, rotorLvl: number, towerLvl: number, 
 	return PowerCurve.powerFactor(PowerCurve.hubWind(wind, towerLvl), rated, nil, cutOut)
 end
 
--- Parkeffekt: Turbinen nehmen sich gegenseitig Wind (Anteil Verlust bei n Turbinen).
-function PowerCurve.wakeLoss(n: number): number
+-- Parkeffekt: Turbinen nehmen sich gegenseitig Wind (Anteil Verlust bei n Turbinen); Wake-Steering −20 % je Stufe.
+function PowerCurve.wakeLoss(n: number, steerLvl: number?): number
 	return math.min(WindConfig.WAKE_MAX, math.max(0, n - WindConfig.WAKE_FREE) * WindConfig.WAKE_PER_TURBINE)
+		* math.max(0, 1 - 0.2 * (steerLvl or 0))
+end
+
+-- Sonnenstand 0..1 zur Spielstunde h (sunF, Z. 1013, ohne Jahreszeiten); im Sturm SUN_STORM.
+function PowerCurve.sun(h: number, storm: boolean): number
+	return math.max(0, math.sin((h - 6) / 12 * math.pi)) * (if storm then WindConfig.SUN_STORM else 1)
 end
 
 -- Abgenutzt = weniger Leistung; defekt oder in Reparatur = steht (Aufrufer übergibt down = true).

@@ -16,6 +16,9 @@ export type Weather = {
 	calm: boolean,
 	stormSoon: boolean, -- Sturm vorhergesagt in weniger als MGR_SOON_S (für den Werkstattleiter)
 	price: number,
+	hour: number, -- Spielstunde 0..24 (Solar)
+	lidar: string, -- Vorhersage mit LiDAR-Vorlauf ("" = keine; Spieler-Attribut, M6)
+	lidarIn: number,
 	fired: WindModel.Kind?, -- in diesem Schritt fällig gewordenes Ereignis
 }
 
@@ -36,6 +39,7 @@ function WeatherService.step(dt: number): Weather
 	local hour = WindModel.hourAt(Workspace:GetServerTimeNow())
 	local price = WindModel.dayPrice(hour)
 	local forecast, forecastIn = WindModel.forecast(state)
+	local lidar, lidarIn = WindModel.forecast(state, WindConfig.LIDAR_FORECAST_S)
 
 	setAttr("Wind", math.round(state.live * 10) / 10)
 	setAttr("Hour", math.floor(hour * 10) / 10)
@@ -52,6 +56,9 @@ function WeatherService.step(dt: number): Weather
 		calm = state.event == "calm",
 		stormSoon = forecast == "storm" and forecastIn < WindConfig.MGR_SOON_S,
 		price = price,
+		hour = hour,
+		lidar = if lidar then lidar :: string else "",
+		lidarIn = lidarIn,
 		fired = fired,
 	}
 end

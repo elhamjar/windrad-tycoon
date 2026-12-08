@@ -32,7 +32,7 @@ local ManagerLogic = {}
 function ManagerLogic.candidates(data: Data): { Candidate }
 	local out: { Candidate } = {}
 	local n = #data.turbines
-	local mw = Tech.mw(data, data.gen)
+	local mw = Tech.mw(data, data.gen) * Tech.outMul(data) -- tatsächliche Leistung je Turbine (LiDAR, Feintuning)
 	local v = WindConfig.TYPICAL_LOAD * WindConfig.EUR_PER_MWS * GoalsLogic.bonus(data)
 	local cap = Tech.gridMw(data, data.cable)
 	local e = n * mw * v
@@ -50,7 +50,7 @@ function ManagerLogic.candidates(data: Data): { Candidate }
 		level("Grid connection", "cable", e)
 	end
 	if n < WindConfig.MAX_TURBINES and (n + 1) * mw <= cap then
-		table.insert(out, { name = "Turbine", cost = TurbineEconomy.turbineCost(n, Tech.costGrowth(data), Tech.costMul(data)), gain = mw * v * (1 - PowerCurve.wakeLoss(n + 1)),
+		table.insert(out, { name = "Turbine", cost = TurbineEconomy.turbineCost(n, Tech.costGrowth(data), Tech.costMul(data)), gain = mw * v * (1 - PowerCurve.wakeLoss(n + 1, data.wake)),
 			buy = function()
 				table.insert(data.turbines, { cond = 100, down = false })
 			end })
@@ -82,9 +82,12 @@ function ManagerLogic.bestBuild(data: Data): Candidate?
 end
 
 -- Guter Zeitpunkt für Wartung? Grund, "broken" (nur Nötiges) oder nil (gar nicht: Schiffe kämen nicht raus).
-function ManagerLogic.repairMoment(ctx: Ctx): string?
-	if ctx.storm or ctx.stormSoon then
+-- Mit Hubschrauber (M6) wird auch im Sturm gearbeitet, dann nur Nötiges.
+function ManagerLogic.repairMoment(ctx: Ctx, heli: boolean?): string?
+	if (ctx.storm or ctx.stormSoon) and not heli then
 		return nil
+	elseif ctx.storm then
+		return "broken"
 	elseif ctx.calm or ctx.wind < WindConfig.CUT_IN then
 		return "calm"
 	elseif ctx.price < WindConfig.MGR_CHEAP_PRICE then
@@ -115,7 +118,7 @@ function ManagerLogic.run(data: Data, rt: ParkLogic.Runtime, ctx: Ctx): (string?
 	end
 
 	if data.mgr.repair == 1 then
-		local why = ManagerLogic.repairMoment(ctx)
+		local why = ManagerLogic.repairMoment(ctx, data.heli > 0)
 		if why then
 			local mw = Tech.maintMw(data, data.gen) -- Preisgrundlage inkl. Rabatte
 			local queued = 0
@@ -146,7 +149,7 @@ function ManagerLogic.run(data: Data, rt: ParkLogic.Runtime, ctx: Ctx): (string?
 				local t = data.turbines[i]
 				local needed = t.down or t.cond < WindConfig.MGR_NEEDED
 				if not rt.jobs[i] and (needed or (t.cond < WindConfig.MGR_OPTIONAL and why ~= "broken")) then
-					local cost = TurbineEconomy.maintCost(t.cond, t.down, mw)
+					local cost = ParkLogic.jobPrice(t, mw)
 					local affordable = if needed then data.money >= cost else ParkLogic.spendable(data) - reserve >= cost
 					if affordable then
 						ParkLogic.queueJob(data, rt, i, cost)

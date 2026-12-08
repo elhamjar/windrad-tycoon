@@ -9,8 +9,9 @@ local PowerCurve = require(script.Parent.PowerCurve)
 local TurbineEconomy = {}
 
 export type UpgradeKind = "rotor" | "gen" | "tower" | "cable"
+	| "lep" | "kolk" | "cms" | "port" | "heli" | "wake" | "lidar" | "soft" | "tune" | "pv" | "bat" -- M6: WindConfig.EXTRAS
 -- Eine Turbine in Reparatur übergibt der Aufrufer als down = true.
-type Turbine = { cond: number, down: boolean }
+type Turbine = { cond: number, down: boolean, ins: boolean? }
 
 local UPGRADE_COSTS: { [string]: { number } } = {
 	rotor = WindConfig.ROTOR_COST,
@@ -18,6 +19,19 @@ local UPGRADE_COSTS: { [string]: { number } } = {
 	tower = WindConfig.TOWER_COST,
 	cable = WindConfig.CABLE_COST,
 }
+for _, x in WindConfig.EXTRAS do
+	UPGRADE_COSTS[x.kind] = x.cost
+end
+
+-- Typprüfung für das Remote BuyUpgrade (und die Liste im Schema).
+function TurbineEconomy.isUpgradeKind(kind: unknown): boolean
+	return type(kind) == "string" and UPGRADE_COSTS[kind] ~= nil
+end
+
+-- Höchststufe einer Ausbau-Art (Anzahl Preise).
+function TurbineEconomy.maxLevel(kind: UpgradeKind): number
+	return #UPGRADE_COSTS[kind]
+end
 
 -- Einspeisegrenze in MW je Kabelstufe; Stufe wird geklemmt.
 function TurbineEconomy.gridMw(cableLvl: number): number
@@ -97,14 +111,58 @@ function TurbineEconomy.ratedMw(genLvl: number): number
 	return WindConfig.GEN_MW[math.clamp(math.floor(genLvl), 0, #WindConfig.GEN_MW - 1) + 1]
 end
 
--- Ertrag des Parks je s: Σ mw·pf·(1 − Parkeffekt)·Wirkungsgrad, gedeckelt auf den Netzanschluss.
-function TurbineEconomy.parkIncome(turbines: { Turbine }, mw: number, pf: number, gridMw: number): number
-	local wake = 1 - PowerCurve.wakeLoss(#turbines)
+-- Erzeugung des Parks in MW (ungedeckelt): Σ mw·pf·(1 − Parkeffekt)·Wirkungsgrad; steerLvl = Wake-Steering.
+function TurbineEconomy.parkMw(turbines: { Turbine }, mw: number, pf: number, steerLvl: number?): number
+	local wake = 1 - PowerCurve.wakeLoss(#turbines, steerLvl)
 	local prod = 0
 	for _, t in turbines do
 		prod += mw * pf * wake * PowerCurve.efficiency(t.cond, t.down)
 	end
-	return math.min(prod, gridMw) * WindConfig.EUR_PER_MWS
+	return prod
+end
+
+-- Ertrag des Parks je s ohne Batterie und Solar, gedeckelt auf den Netzanschluss.
+function TurbineEconomy.parkIncome(turbines: { Turbine }, mw: number, pf: number, gridMw: number): number
+	return math.min(TurbineEconomy.parkMw(turbines, mw, pf), gridMw) * WindConfig.EUR_PER_MWS
+end
+
+-- Solarfeld: MW zur Spielstunde h (Stufe geklemmt).
+function TurbineEconomy.solarMw(pvLvl: number, h: number, storm: boolean): number
+	return WindConfig.PV_MW[math.clamp(math.floor(pvLvl), 0, #WindConfig.PV_MW - 1) + 1] * PowerCurve.sun(h, storm)
+end
+
+-- Batterie-Kapazität in MWh (Stufe geklemmt), ohne Forschung.
+function TurbineEconomy.batteryMwh(batLvl: number): number
+	return WindConfig.BAT_MWH[math.clamp(math.floor(batLvl), 0, #WindConfig.BAT_MWH - 1) + 1]
+end
+
+-- Energiefluss eines Takts (Z. 1296–1320 ohne H₂): Laden bei billigem Preis, Netz bis zur Grenze,
+-- Überschuss in die Batterie, Rest abgeregelt; Entladen bei teurem Preis in die freie Netzkapazität.
+-- fixed = Festpreis (Liefervertrag): kein Handel nach Preis, nur Überschuss speichern und bei freiem Netz verkaufen
+-- (vermeidet den Nebenbug des Originals, Analyse 2.5c). MW, MWh; 1 MW über eine Spielstunde = 1 MWh.
+-- Liefert (eingespeiste MW, neuer Ladestand).
+function TurbineEconomy.flow(prod: number, cap: number, price: number, fixed: boolean, soc: number, batMax: number,
+	softLvl: number, dt: number): (number, number)
+	soc = math.clamp(soc, 0, batMax)
+	if dt <= 0 or batMax <= 0 then
+		return math.min(prod, cap), soc
+	end
+	local h = dt / WindConfig.HOUR_S
+	local rate = batMax / WindConfig.BAT_HOURS -- MW
+	local room = (batMax - soc) / (h * WindConfig.BAT_EFF) -- MW, die die Batterie in diesem Takt noch aufnimmt
+	local charge = 0
+	if not fixed and price < WindConfig.BAT_LOW + WindConfig.BAT_SOFT * softLvl then
+		charge = math.min(prod, rate, room)
+	end
+	local export = math.min(prod - charge, cap)
+	charge += math.max(0, math.min(prod - charge - export, rate - charge, room - charge))
+	soc += charge * h * WindConfig.BAT_EFF
+	if fixed or price > WindConfig.BAT_HIGH - WindConfig.BAT_SOFT * softLvl then
+		local out = math.max(0, math.min(rate, soc / h, cap - export))
+		export += out
+		soc -= out * h
+	end
+	return export, math.clamp(soc, 0, batMax)
 end
 
 return TurbineEconomy

@@ -7,6 +7,8 @@
 -- M4: Panel „Managers“ (MgrBuild/MgrRepair 0/1/2, Kosten, Saving/SavingTarget, MgrGoal/MgrLog) → ToggleManager/ToggleSaving.
 -- M5: Kaufpreise aus BuyCost1/BuyCost10/BuyCount10, MwPer/GridMw vom Server; Panel „Company“ (Repowering, Autopilot,
 -- Forschung, Konzernzentrale; Attribut Tech als JSON). Gamepad: Panel öffnen wählt den ersten aktiven Knopf, B schließt, Y = Company.
+-- M6: im Upgrades-Panel Versicherung (Insurance/InsPremium → ToggleInsurance), Lieferverträge (Ppa als JSON → SignPpa),
+-- weitere Ausbauten (Levels als JSON, SolarMw, BatSoc/BatMax → BuyUpgrade); Spieler-Attribut Forecast (LiDAR) vor Workspace.
 
 local GuiService = game:GetService("GuiService")
 local HttpService = game:GetService("HttpService")
@@ -192,7 +194,17 @@ local function readQuests(): { Quest }
 	return out
 end
 
-type TechState = { done: { [string]: boolean }, cur: string, left: number, perks: { [string]: number } }
+-- JSON-Attribut als Tabelle; leer oder kaputt → {}
+local function readJson(name: string): { [string]: any }
+	local raw = player:GetAttribute(name)
+	if type(raw) ~= "string" or raw == "" then
+		return {}
+	end
+	local ok, data = pcall(HttpService.JSONDecode, HttpService, raw)
+	return if ok and type(data) == "table" then data else {}
+end
+
+type TechState ={ done: { [string]: boolean }, cur: string, left: number, perks: { [string]: number } }
 
 -- Attribut Tech (JSON vom Server); leer oder kaputt → nichts erforscht, keine Perks
 local function readTech(): TechState
@@ -353,6 +365,31 @@ function HudController.start()
 	local contractInfo, contractBuy = addRow(function()
 		Remotes.event("ToggleContract"):FireServer()
 	end)
+	-- M6: Versicherung, Stromlieferverträge (Statuszeile + ein Knopf je Angebot), weitere Ausbauten
+	local insInfo, insBtn = addRow(function()
+		Remotes.event("ToggleInsurance"):FireServer()
+	end)
+	rowCount += 1
+	local ppaStatus = label(scroller, UDim2.new(1, -10, 0, 44), 16)
+	ppaStatus.LayoutOrder = rowCount
+	ppaStatus.TextWrapped = true
+	local ppaRows: { { info: TextLabel, buy: TextButton } } = {}
+	local ppaSeen: { [number]: number? } = {} -- angezeigter Preis je Angebot (Server prüft ihn beim Unterschreiben)
+	for i in WindConfig.PPA_KINDS do
+		local info, buy = addRow(function()
+			if ppaSeen[i] then
+				Remotes.event("SignPpa"):FireServer(i, ppaSeen[i])
+			end
+		end)
+		ppaRows[i] = { info = info, buy = buy }
+	end
+	local extraRows: { [string]: { info: TextLabel, buy: TextButton } } = {}
+	for _, x in WindConfig.EXTRAS do
+		local info, buy = addRow(function()
+			Remotes.event("BuyUpgrade"):FireServer(x.kind)
+		end)
+		extraRows[x.kind] = { info = info, buy = buy }
+	end
 
 	-- Aufgaben-Panel (Lage setzt layout()); höchstens 3 Zeilen, scrollt bei wenig Platz
 	local questPanel = panel(gui)
@@ -658,9 +695,8 @@ function HudController.start()
 		money.Text = fmt(cash) .. " cr"
 		local perSecond = num("Income")
 		local gridMw = num("GridMw")
-		local gridCap = gridMw * WindConfig.EUR_PER_MWS
 		income.Text = ("+%s cr/s"):format(if perSecond < 100 then ("%.1f"):format(perSecond) else fmt(perSecond))
-			.. (if gridMw > 0 and perSecond > 0 and perSecond >= gridCap - 0.05 then "  Grid limit" else "")
+			.. (if player:GetAttribute("GridFull") == true then "  Grid limit" else "") -- Server vergleicht MW, nicht cr
 		guest.Visible = player:GetAttribute("GuestMode") == true
 		wind.Text = ("Wind %.1f m/s"):format(w)
 		bar.Size = UDim2.fromScale(math.clamp(w / WindConfig.WIND_MAX, 0, 1), 1)
@@ -679,6 +715,10 @@ function HudController.start()
 		local event, forecast = Workspace:GetAttribute("Event"), Workspace:GetAttribute("Forecast")
 		local eventLeft = math.ceil(tonumber(Workspace:GetAttribute("EventLeft")) or 0)
 		local forecastIn = math.ceil(tonumber(Workspace:GetAttribute("ForecastIn")) or 0)
+		local ownForecast = player:GetAttribute("Forecast") -- M6: mit LiDAR früher (180 s)
+		if type(ownForecast) == "string" and ownForecast ~= "" then
+			forecast, forecastIn = ownForecast, math.ceil(num("ForecastIn"))
+		end
 		weather.TextColor3 = TEXT
 		if player:GetAttribute("Sheltered") == true then
 			weather.Text = ("Weather events start at %d turbines"):format(WindConfig.EVENTS_MIN_TURBINES)
@@ -764,6 +804,49 @@ function HudController.start()
 			elseif contract == "paused" then "Resume"
 			else "Contract\n" .. fmt(WindConfig.CONTRACT_COST)
 		setEnabled(contractBuy, loaded and (active or cash >= WindConfig.CONTRACT_COST))
+
+		-- M6: Versicherung
+		local insured = player:GetAttribute("Insurance") == true
+		insInfo.Text = ("Insurance: %s\n%s cr/s · breakdowns cost %d %%"):format(if insured then "ON" else "OFF",
+			dec1(num("InsPremium")), math.floor(WindConfig.INS_PAY * 100 + 0.5))
+		insBtn.Text = if insured then "Cancel" else "Insure"
+		setEnabled(insBtn, loaded)
+
+		-- M6: Stromlieferverträge (Attribut Ppa als JSON); fehlt es, sind die Knöpfe gesperrt
+		local ppa = readJson("Ppa")
+		local cur = if type(ppa.cur) == "table" then ppa.cur else nil
+		local offers = if type(ppa.offers) == "table" then ppa.offers else {}
+		ppaStatus.Text = if cur
+			then ("Power contract: %s at ×%.2f · %d min left"):format(tostring(cur.name),
+				tonumber(cur.f) or 0, math.ceil((tonumber(cur.left) or 0) / 60))
+			else ("Power contracts: fixed price instead of the day price · new offers in %d min")
+				:format(math.ceil((tonumber(ppa.renew) or 0) / 60))
+		for i, row in ppaRows do
+			local o = offers[i]
+			local fee = if type(o) == "table" then tonumber(o.fee) else nil
+			ppaSeen[i] = if type(o) == "table" then tonumber(o.f) else nil
+			row.info.Text = if type(o) == "table"
+				then ("%s ×%.2f\n%d min · fee %s cr"):format(tostring(o.name), tonumber(o.f) or 0,
+					math.floor(tonumber(o.mins) or 0), fmt(fee or 0))
+				else "—"
+			row.buy.Text = "Sign"
+			setEnabled(row.buy, loaded and cur == nil and fee ~= nil and cash >= fee)
+		end
+
+		-- M6: weitere Ausbauten (Stufen im Attribut Levels als JSON)
+		local extraLevels = readJson("Levels")
+		for _, x in WindConfig.EXTRAS do
+			local row = extraRows[x.kind]
+			local lvl = math.floor(tonumber(extraLevels[x.kind]) or 0)
+			local cost = x.cost[lvl + 1]
+			local extraText = if x.kind == "pv"
+				then ("%s MW at noon · now %s MW"):format(dec1(WindConfig.PV_MW[lvl + 1] or 0), dec1(num("SolarMw")))
+				elseif x.kind == "bat" then ("%d/%d MWh stored"):format(math.floor(num("BatSoc")), math.floor(num("BatMax")))
+				else x.desc
+			row.info.Text = ("%s  Lv %d\n%s"):format(x.name, lvl, extraText)
+			row.buy.Text = if cost then fmt(cost) else "MAX"
+			setEnabled(row.buy, loaded and cost ~= nil and cash >= cost)
+		end
 
 		local prestige = math.floor(num("Prestige"))
 		streak.Text = ("Day streak: %d · Achievements %d/%d · Repowered ×%d · Income +%d %%"):format(

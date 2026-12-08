@@ -91,6 +91,10 @@ function TechLogic.repower(data: Data): (boolean, string, number)
 			table.insert(data.turbines, { cond = 100, down = false })
 		end
 		data.rotor, data.gen, data.tower = 0, 0, 0
+		for _, x in WindConfig.EXTRAS do -- M6: alle weiteren Ausbauten; Versicherungsschalter und Liefervertrag bleiben
+			(data :: any)[x.kind] = 0
+		end
+		data.soc = 0
 		data.cable = math.min(Tech.PERKS.netz.value * Tech.perk(data, "netz"), #WindConfig.CABLE_COST)
 		data.ships = fresh.ships
 		data.contract, data.contractOn = false, false

@@ -202,7 +202,7 @@ end
 
 -- Schema v5
 do
-	check("Schema Version 5", S.VERSION == 5)
+	check("Schema Version ≥ 5", S.VERSION >= 5)
 	local old = S.sanitize({ version = 4, money = 77, mgr = { build = 1, repair = 0 } })
 	check("v4-Stand: Standardwerte für M5", old.money == 77 and old.mgr.build == 1 and old.prestige == 0 and old.kh == 0
 		and next(old.perk) == nil and next(old.research.done) == nil and old.research.cur == nil and not old.autoOn)

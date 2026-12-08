@@ -112,10 +112,10 @@ function WindModel.stepEvents(state: State, dt: number, rng: Random): Kind?
 	return fired
 end
 
--- Vorhersage wie im Original: nur Sturm/Flaute, nur ohne laufendes Ereignis, FORECAST_S vorher.
-function WindModel.forecast(state: State): (Kind?, number)
+-- Vorhersage wie im Original: nur Sturm/Flaute, nur ohne laufendes Ereignis, FORECAST_S (mit LiDAR: window) vorher.
+function WindModel.forecast(state: State, window: number?): (Kind?, number)
 	if state.event == nil and (state.nextKind == "storm" or state.nextKind == "calm")
-		and state.untilEvent <= WindConfig.FORECAST_S then
+		and state.untilEvent <= (window or WindConfig.FORECAST_S) then
 		return state.nextKind, math.max(0, math.ceil(state.untilEvent))
 	end
 	return nil, 0

@@ -9,7 +9,21 @@ export type Owner = {
 	research: { done: { [string]: boolean }, cur: any }, -- cur: WindSchema.ResearchJob? (Shared kennt WindSchema nicht)
 	perk: { [string]: number },
 	prestige: number,
+	-- M6: Ausbaustufen (WindConfig.EXTRAS)
+	lep: number,
+	kolk: number,
+	cms: number,
+	port: number,
+	lidar: number,
+	soft: number,
+	tune: number,
+	bat: number,
 }
+
+local EXTRA: { [string]: number } = {}
+for _, x in WindConfig.EXTRAS do
+	EXTRA[x.kind] = x.value
+end
 
 local Tech = {}
 
@@ -47,9 +61,39 @@ function Tech.maintMw(d: Owner, gen: number): number
 	return Tech.mw(d, gen) * res(d, "recycle", 1) * math.max(0, 1 - PERKS.svc.value * Tech.perk(d, "svc"))
 end
 
--- Faktor auf die Reparaturdauer (drones)
+-- Faktor auf die Reparaturdauer (drones, Wartungshafen)
 function Tech.timeMul(d: Owner): number
-	return res(d, "drones", 1)
+	return res(d, "drones", 1) * math.max(0, 1 - EXTRA.port * d.port)
+end
+
+-- M6: Wirkung je Stufe einer Ausbau-Art (WindConfig.EXTRAS)
+function Tech.extra(kind: string): number
+	return EXTRA[kind]
+end
+
+-- M6: Faktor auf den Verschleiß (Erosionsschutz, Kolkschutz), auch im Sturm
+function Tech.wearMul(d: Owner): number
+	return math.max(0, 1 - EXTRA.lep * d.lep) * math.max(0, 1 - EXTRA.kolk * d.kolk)
+end
+
+-- M6: Faktor auf die Chance technischer Defekte (Zustandsüberwachung)
+function Tech.faultMul(d: Owner): number
+	return math.max(0, 1 - EXTRA.cms * d.cms)
+end
+
+-- M6: Faktor auf die Erzeugung der Turbinen (LiDAR, Feintuning)
+function Tech.outMul(d: Owner): number
+	return (1 + EXTRA.lidar * d.lidar) * (1 + EXTRA.tune * d.tune)
+end
+
+-- M6: Faktor auf den Stromerlös (Handelssoftware)
+function Tech.saleMul(d: Owner): number
+	return 1 + EXTRA.soft * d.soft
+end
+
+-- M6: Batterie-Kapazität in MWh (Forschung storage)
+function Tech.batteryMwh(d: Owner): number
+	return TurbineEconomy.batteryMwh(d.bat) * res(d, "storage", 1)
 end
 
 function Tech.gridMw(d: Owner, cable: number): number

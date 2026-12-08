@@ -28,6 +28,7 @@ export type Runtime = {
 	jobs: { [number]: Job }, -- Turbinen-Index -> bezahlter Auftrag
 	inStorm: boolean, -- laufender Sturm trifft den Park (für Erfolg „Sturmfest“)
 	stormBroke: boolean, -- … und hat eine Turbine ausfallen lassen
+	gridFull: boolean, -- im letzten Takt mehr erzeugt, als das Netz aufnimmt (HUD „Grid limit“)
 }
 
 -- Umgebung eines Takts. storm/rng nur für Parks, die Ereignisse schon treffen.
@@ -36,12 +37,29 @@ export type Env = {
 	price: number, -- Strompreis-Faktor (dayPrice)
 	storm: boolean,
 	rng: Random?,
+	hour: number?, -- Spielstunde 0..24 für das Solarfeld (fehlt: keine Sonne)
 }
+
+type Turbine = WindSchema.Turbine
+
+-- Preis eines Auftrags: versicherte Ausfälle kosten nur INS_PAY (jobCost, Z. 1182).
+local function jobPrice(t: Turbine, maintMw: number): number
+	local cost = TurbineEconomy.maintCost(t.cond, t.down, maintMw)
+	return if t.down and t.ins then math.ceil(cost * WindConfig.INS_PAY) else cost
+end
+
+-- Turbine fällt aus; mit aktiver Versicherung ist der Schaden gedeckt.
+local function breakDown(data: Data, t: Turbine)
+	t.down = true
+	t.ins = if data.insOn then true else nil
+end
 
 local ParkLogic = {}
 
+ParkLogic.jobPrice = jobPrice -- auch für den Werkstattleiter
+
 function ParkLogic.newRuntime(): Runtime
-	return { jobs = {}, inStorm = false, stormBroke = false }
+	return { jobs = {}, inStorm = false, stormBroke = false, gridFull = false }
 end
 
 local function advanceTutorial(data: Data, step: number)
@@ -83,7 +101,7 @@ function ParkLogic.repairQuote(data: Data, rt: Runtime): (number?, number)
 	for i, t in data.turbines do
 		if not rt.jobs[i] and (t.down or t.cond < 100) then
 			-- ausgefallene vor verschlissenen; darin der günstigste bzw. schlechteste Zustand
-			local key = if t.down then TurbineEconomy.maintCost(t.cond, true, mw) - 1e18 else t.cond
+			local key = if t.down then jobPrice(t, mw) - 1e18 else t.cond
 			if key < bestKey then
 				best, bestKey = i, key
 			end
@@ -93,7 +111,7 @@ function ParkLogic.repairQuote(data: Data, rt: Runtime): (number?, number)
 		return nil, 0
 	end
 	local t = data.turbines[best]
-	local cost = TurbineEconomy.maintCost(t.cond, t.down, mw)
+	local cost = jobPrice(t, mw)
 	if data.money < cost then
 		local index, price = TurbineEconomy.emergencyRepair(data.turbines, mw, data.money, next(rt.jobs) ~= nil)
 		if index then
@@ -158,6 +176,75 @@ function ParkLogic.toggleContract(data: Data): (boolean, string)
 	data.money -= WindConfig.CONTRACT_COST
 	data.contract, data.contractOn = true, true
 	return true, ""
+end
+
+-- M6: Versicherung an/aus (kein Kaufpreis, nur laufende Prämie).
+function ParkLogic.toggleInsurance(data: Data): (boolean, string)
+	data.insOn = not data.insOn
+	return true, ""
+end
+
+-- Prämie je s: Nennleistung · EUR_PER_MWS · INS_RATE (Z. 1340).
+function ParkLogic.insPremium(data: Data): number
+	return #data.turbines * Tech.mw(data, data.gen) * WindConfig.EUR_PER_MWS * WindConfig.INS_RATE
+end
+
+-- M6: Stromlieferverträge. Angebote je PPA_WINDOW_S-Fenster aus der Server-Uhr, für alle Spieler gleich.
+export type PpaOffer = { kind: string, name: string, f: number, secs: number }
+
+-- Fester Pseudozufall 0..1 aus Fenster und Platz (reine Funktion, keine Roblox-Typen)
+local function hash01(window: number, slot: number): number
+	local x = math.sin(window * 12.9898 + slot * 78.233) * 43758.5453
+	return x - math.floor(x)
+end
+
+function ParkLogic.ppaOffers(now: number): { PpaOffer }
+	local window = now // WindConfig.PPA_WINDOW_S
+	local out: { PpaOffer } = {}
+	for i, k in WindConfig.PPA_KINDS do
+		local f = math.round((k.lo + (k.hi - k.lo) * hash01(window, i)) * 100) / 100
+		table.insert(out, { kind = k.id, name = k.name, f = f, secs = k.days * 24 * WindConfig.HOUR_S })
+	end
+	return out
+end
+
+-- Abschlussgebühr: PPA_FEE des typischen Erlöses über die Laufzeit, mindestens PPA_FEE_MIN.
+function ParkLogic.ppaFee(data: Data, offer: PpaOffer): number
+	return math.max(WindConfig.PPA_FEE_MIN, math.round(GoalsLogic.typicalEps(data) * offer.secs * offer.f * WindConfig.PPA_FEE))
+end
+
+-- seenF: Preis, den der Client angezeigt hat; wechselt das Angebot gerade (neues Fenster), wird nichts unterschrieben.
+function ParkLogic.signPpa(data: Data, index: number, now: number, seenF: number?): (boolean, string)
+	local offer = ParkLogic.ppaOffers(now)[index]
+	if offer == nil then
+		return false, "Unknown offer."
+	elseif seenF ~= nil and math.abs(seenF - offer.f) > 0.005 then -- Toleranz: f läuft als JSON-Zahl zum Client
+		return false, "The offers have just changed. Please check again."
+	elseif data.ppa and now < data.ppa.untilAt then
+		return false, "You already have a power contract."
+	end
+	local fee = ParkLogic.ppaFee(data, offer)
+	if data.money < fee then
+		return false, "Not enough money."
+	end
+	data.money -= fee
+	data.ppa = { kind = offer.kind, f = offer.f, untilAt = now + offer.secs }
+	return true, ""
+end
+
+-- Abgelaufenen Vertrag beenden; liefert den Namen für die Meldung oder nil.
+function ParkLogic.ppaEnd(data: Data, now: number): string?
+	local ppa = data.ppa
+	if ppa == nil or now < ppa.untilAt then
+		return nil
+	end
+	data.ppa = nil
+	for _, k in WindConfig.PPA_KINDS do
+		if k.id == ppa.kind then
+			return k.name
+		end
+	end
+	return "Power contract"
 end
 
 -- Manager einstellen (kostet MGR_COST), danach an/pausiert (Original Z. 1856).
@@ -246,23 +333,35 @@ function ParkLogic.defect(data: Data, rt: Runtime, rng: Random): number?
 	local i = math.clamp(math.floor(rng:NextNumber() * n) + 1, 1, n)
 	local t = data.turbines[i]
 	local job = rt.jobs[i]
-	if not t.down and not (job and job.active) and rng:NextNumber() < 1.2 - t.cond / 100 then
-		t.down = true
+	if not t.down and not (job and job.active) and rng:NextNumber() < (1.2 - t.cond / 100) * Tech.faultMul(data) then
+		breakDown(data, t)
 		return i
 	end
 	return nil
 end
 
--- Ein Takt: liefert den Ertrag je Sekunde (für das HUD) und die im Sturm ausgefallenen Turbinen.
-function ParkLogic.tick(data: Data, rt: Runtime, env: Env, dt: number): (number, { number })
+-- Ein Takt: liefert den Ertrag je Sekunde (für das HUD), die im Sturm ausgefallenen Turbinen und ob die
+-- Versicherung mangels Geld geendet hat.
+function ParkLogic.tick(data: Data, rt: Runtime, env: Env, dt: number): (number, { number }, boolean)
 	local mw = Tech.mw(data, data.gen)
 	local maintMw = Tech.maintMw(data, data.gen)
+
+	-- Versicherungsprämie zuerst; reicht das Geld nicht, endet der Schutz (Kapital nie < 0)
+	local lapsed = false
+	if data.insOn then
+		local premium = ParkLogic.insPremium(data) * dt
+		if data.money >= premium then
+			data.money -= premium
+		else
+			data.insOn, lapsed = false, true
+		end
+	end
 
 	-- Vertrag stellt Aufträge ein (mit Aufpreis, nur wenn das Geld reicht), dann bekommen wartende Aufträge Schiffe
 	if data.contract and data.contractOn then
 		for i, t in data.turbines do
 			if not rt.jobs[i] and (t.down or t.cond < WindConfig.CONTRACT_AT) then
-				local price = math.ceil(TurbineEconomy.maintCost(t.cond, t.down, maintMw) * WindConfig.CONTRACT_FEE)
+				local price = math.ceil(jobPrice(t, maintMw) * WindConfig.CONTRACT_FEE)
 				if data.money >= price then
 					queueJob(data, rt, i, price)
 				end
@@ -293,27 +392,37 @@ function ParkLogic.tick(data: Data, rt: Runtime, env: Env, dt: number): (number,
 			view[i] = { cond = 0, down = true } -- in Arbeit: steht
 		end
 	end
-	local perSecond = TurbineEconomy.parkIncome(view, mw, pf, Tech.gridMw(data, data.cable)) * env.price
-		* GoalsLogic.bonus(data)
+	-- Erzeugung (Turbinen + Solar) → Batterie/Netz; mit Liefervertrag Festpreis statt Tagespreis
+	local prod = TurbineEconomy.parkMw(view, mw, pf, data.wake) * Tech.outMul(data)
+		+ TurbineEconomy.solarMw(data.pv, env.hour or 0, env.storm)
+	local ppa = data.ppa
+	local sellPrice = if ppa then ppa.f else env.price
+	local cap = Tech.gridMw(data, data.cable)
+	rt.gridFull = prod > cap
+	local export, soc = TurbineEconomy.flow(prod, cap, sellPrice, ppa ~= nil, data.soc,
+		Tech.batteryMwh(data), data.soft, dt)
+	data.soc = soc
+	local perSecond = export * WindConfig.EUR_PER_MWS * sellPrice * Tech.saleMul(data) * GoalsLogic.bonus(data)
 	data.money += perSecond * dt
 	data.earned += perSecond * dt
 
 	local broken: { number } = {}
 	local rng = env.rng
 	local storm = env.storm and rng ~= nil
+	local wearMul = Tech.wearMul(data)
 	for i, t in data.turbines do
 		local job = rt.jobs[i]
 		if not t.down and not (job and job.active) then
-			t.cond = TurbineEconomy.wear(t.cond, pf, dt)
+			t.cond = TurbineEconomy.wear(t.cond, pf * wearMul, dt)
 			if storm then
-				t.cond = math.max(0, t.cond - dt * WindConfig.STORM_WEAR)
+				t.cond = math.max(0, t.cond - dt * WindConfig.STORM_WEAR * wearMul)
 				if (rng :: Random):NextNumber() < dt * WindConfig.STORM_BREAK * (1.1 - t.cond / 100) then
-					t.down = true
+					breakDown(data, t)
 					table.insert(broken, i)
 				end
 			end
 			if t.cond <= 0 and not t.down then
-				t.down = true
+				breakDown(data, t)
 				rt.stormBroke = rt.stormBroke or storm
 			end
 		end
@@ -330,15 +439,16 @@ function ParkLogic.tick(data: Data, rt: Runtime, env: Env, dt: number): (number,
 		rt.inStorm, rt.stormBroke = false, false
 	end
 
-	-- Schiffe arbeiten (im Sturm nicht: ohne Hubschrauber bleiben sie im Hafen)
-	if not env.storm then
+	-- Schiffe arbeiten (im Sturm nur mit Hubschrauber, dann mit halbem Tempo)
+	local speed = if not env.storm then 1 elseif data.heli > 0 then Tech.extra("heli") else 0
+	if speed > 0 then
 		for i, job in rt.jobs do
 			if job.active then
-				job.left -= dt
+				job.left -= dt * speed
 				if job.left <= 0 then
 					local t = data.turbines[i]
 					if t then
-						t.cond, t.down = 100, false
+						t.cond, t.down, t.ins = 100, false, nil
 						data.stats.repairs += 1
 					end
 					rt.jobs[i] = nil
@@ -346,7 +456,12 @@ function ParkLogic.tick(data: Data, rt: Runtime, env: Env, dt: number): (number,
 			end
 		end
 	end
-	return perSecond, broken
+	return perSecond, broken, lapsed
+end
+
+-- Schiffe stehen im Sturm still (ohne Hubschrauber)?
+function ParkLogic.shipsHeld(data: Data, storm: boolean): boolean
+	return storm and data.heli == 0
 end
 
 return ParkLogic

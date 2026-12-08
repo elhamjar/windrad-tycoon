@@ -141,6 +141,7 @@ WindConfig.RESEARCH = {
 	{ id = "drones", name = "Inspection drones", desc = "Maintenance 25 % faster", cost = 15000, min = 2, value = 0.75 },
 	{ id = "recycle", name = "Recyclable rotor blades", desc = "Maintenance 20 % cheaper", cost = 40000, min = 4, value = 0.8 },
 	{ id = "pitch", name = "AI pitch control", desc = "+5 % output", cost = 80000, min = 5, value = 1.05 },
+	{ id = "storage", name = "Grid-scale storage", desc = "Battery capacity +50 %", cost = 200000, min = 8, value = 1.5 }, -- M6
 	{ id = "grid", name = "HVDC technology", desc = "Grid connection +25 % capacity", cost = 500000, min = 10, value = 1.25 },
 	{ id = "storm", name = "Storm control", desc = "Turbines only shut down at 28 instead of 25 m/s", cost = 800000, min = 12, value = 28 },
 	{ id = "super", name = "Superconducting generators", desc = "+15 % output per turbine", cost = 2e6, min = 15, value = 1.15, req = "pitch" },
@@ -177,5 +178,52 @@ WindConfig.PERKS = {
 WindConfig.START_CAP = { 500, 1e4, 1e5, 1e6 } -- Startgeld nach Repowering je Stufe von cap (0..3)
 WindConfig.AUTO_MIN_GAIN = 3 -- Autopilot: mindestens so viele neue Punkte …
 WindConfig.AUTO_RATIO = 0.5 -- … und mindestens 50 % der vorhandenen
+
+-- M6: weitere Ausbauten (Original Z. 411–422, 540, 874, 1166–1170, 1296–1320). Kauf wie Rotor/Generator über
+-- BuyUpgrade; Stufe = Feld gleichen Namens im Spielstand. value = Wirkung je Stufe. desc steht im HUD unter dem Namen (kurz halten).
+-- Weggelassen (Systeme fehlen): Vogelradar, Blitzschutz, Sägezahn, Blattheizung, Besucherzentrum, Muschelzucht, Wellenkraft.
+export type Extra = { kind: string, name: string, desc: string, cost: { number }, value: number }
+local TUNE_COST = table.create(20, 0)
+for i = 1, 20 do
+	TUNE_COST[i] = 1e6 * 3 ^ (i - 1) -- 1e6·3^Stufe, im Original endlos; 20 Stufen reichen bis über MAX_MONEY
+end
+WindConfig.PV_MW = { 0, 5, 15, 40, 100, 250 } -- Solarfeld-Stufe 0..5 -> MW bei voller Sonne
+WindConfig.BAT_MWH = { 0, 20, 60, 150, 400, 1000 } -- Batterie-Stufe 0..5 -> Kapazität
+WindConfig.EXTRAS = {
+	{ kind = "lep", name = "Erosion protection", desc = "−20 % blade wear per level", cost = { 10000, 50000, 200000 }, value = 0.2 },
+	{ kind = "kolk", name = "Scour protection", desc = "−15 % wear per level", cost = { 20000, 80000, 300000 }, value = 0.15 },
+	{ kind = "cms", name = "Condition monitoring", desc = "−25 % faults per level", cost = { 8000, 40000, 150000 }, value = 0.25 },
+	{ kind = "port", name = "Maintenance port", desc = "repairs 15 % faster per level", cost = { 15000, 60000, 200000 }, value = 0.15 },
+	{ kind = "heli", name = "Helicopter", desc = "ships work in storms (half speed)", cost = { 80000 }, value = 0.5 },
+	{ kind = "wake", name = "Wake steering", desc = "−20 % wake loss per level", cost = { 20000, 60000, 180000, 500000, 1.5e6 }, value = 0.2 },
+	{ kind = "lidar", name = "LiDAR", desc = "+3 % output, forecast 180 s", cost = { 35000 }, value = 0.03 },
+	{ kind = "soft", name = "Trading software", desc = "+4 % revenue, smarter battery", cost = { 15000, 70000, 250000 }, value = 0.04 },
+	{ kind = "tune", name = "Fine tuning", desc = "+5 % output per level", cost = TUNE_COST, value = 0.05 },
+	{ kind = "pv", name = "Solar field", desc = "solar power by day", cost = { 8000, 25000, 75000, 220000, 650000 }, value = 0 },
+	{ kind = "bat", name = "Battery", desc = "stores cheap power, sells it dear", cost = { 6000, 20000, 60000, 180000, 500000 }, value = 0 },
+} :: { Extra }
+WindConfig.LIDAR_FORECAST_S = 180
+WindConfig.SUN_STORM = 0.3 -- Solar im Sturm (Original: Sturm/Gewitter)
+WindConfig.BAT_HOURS = 4 -- volle Ladung/Entladung in 4 Spielstunden
+WindConfig.BAT_EFF = 0.9 -- Wirkungsgrad beim Laden
+WindConfig.BAT_LOW = 0.8 -- laden unter diesem Preis-Faktor (+ BAT_SOFT je Stufe Handelssoftware)
+WindConfig.BAT_HIGH = 1.2 -- entladen über diesem Preis-Faktor (− BAT_SOFT je Stufe)
+WindConfig.BAT_SOFT = 0.05
+
+-- M6: Versicherung (Z. 896, 1182, 1340), ohne Minus: reicht das Geld nicht für die Prämie, endet der Schutz.
+WindConfig.INS_RATE = 0.03 -- Prämie je s = Nennleistung (MW) · EUR_PER_MWS · INS_RATE
+WindConfig.INS_PAY = 0.25 -- versicherte Ausfälle kosten nur noch 25 % der Reparatur
+
+-- M6: Stromlieferverträge (PPA, Z. 549–554): 3 Angebote je 10-min-Fenster, für alle Spieler gleich. Port: Preise
+-- im Mittel ≤ 0,95 (= Tagesmittel) und Abschlussgebühr, damit kein Vertrag immer gewinnt (Analyse 2.5).
+export type PpaKind = { id: string, name: string, days: number, lo: number, hi: number }
+WindConfig.PPA_KINDS = {
+	{ id = "dc", name = "Data centre", days = 1, lo = 0.85, hi = 1.0 },
+	{ id = "alu", name = "Aluminium smelter", days = 3, lo = 0.8, hi = 0.95 },
+	{ id = "rail", name = "Railway", days = 0.5, lo = 0.88, hi = 1.02 },
+} :: { PpaKind }
+WindConfig.PPA_WINDOW_S = 600
+WindConfig.PPA_FEE = 0.05 -- Gebühr = 5 % des typischen Erlöses über die Laufzeit
+WindConfig.PPA_FEE_MIN = 1000
 
 return WindConfig

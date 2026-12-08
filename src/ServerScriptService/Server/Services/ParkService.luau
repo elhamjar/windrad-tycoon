@@ -38,6 +38,9 @@ type Park = {
 	mgrClock: number, -- s seit dem letzten Manager-Schritt
 	mgrLog: string, -- letzte Manager-Aktion (HUD)
 	mgrGoal: string, -- worauf der Bauleiter spart (HUD)
+	solar: number, -- Solar-MW im letzten Takt (HUD)
+	forecast: string, -- Vorhersage mit LiDAR ("" ohne LiDAR oder ohne Vorhersage)
+	forecastIn: number,
 }
 
 local ParkService = {}
@@ -124,6 +127,7 @@ local function publish(player: Player, park: Park)
 	setAttr(player, "BuyCount10", n10)
 	setAttr(player, "MwPer", Tech.mw(data, data.gen))
 	setAttr(player, "GridMw", Tech.gridMw(data, data.cable))
+	setAttr(player, "GridFull", park.rt.gridFull)
 	setAttr(player, "CutOut", Tech.cutOut(data))
 	setAttr(player, "Prestige", data.prestige)
 	setAttr(player, "KnowHow", data.kh)
@@ -131,6 +135,38 @@ local function publish(player: Player, park: Park)
 	setAttr(player, "Earned", math.floor(data.earned))
 	setAttr(player, "Autopilot", data.autoOn)
 	setAttr(player, "Tech", HttpService:JSONEncode(TechLogic.view(data, os.time())))
+	-- M6: Ausbaustufen, Batterie, Solar, Versicherung, Liefervertrag, LiDAR-Vorhersage
+	local levels = {}
+	for _, x in WindConfig.EXTRAS do
+		levels[x.kind] = (data :: any)[x.kind]
+	end
+	setAttr(player, "Levels", HttpService:JSONEncode(levels))
+	setAttr(player, "BatMax", math.round(Tech.batteryMwh(data)))
+	setAttr(player, "BatSoc", math.round(math.min(data.soc, Tech.batteryMwh(data))))
+	setAttr(player, "SolarMw", math.round(park.solar * 10) / 10)
+	setAttr(player, "Insurance", data.insOn)
+	setAttr(player, "InsPremium", math.round(ParkLogic.insPremium(data) * 10) / 10)
+	local now = os.time()
+	local offers = {}
+	for _, o in ParkLogic.ppaOffers(now) do
+		table.insert(offers, { name = o.name, f = o.f, mins = o.secs / 60, fee = ParkLogic.ppaFee(data, o) })
+	end
+	local cur = data.ppa
+	local curName = ""
+	if cur then
+		for _, k in WindConfig.PPA_KINDS do
+			if k.id == cur.kind then
+				curName = k.name
+			end
+		end
+	end
+	setAttr(player, "Ppa", HttpService:JSONEncode({
+		cur = if cur then { name = curName, f = cur.f, left = math.max(0, cur.untilAt - now) } else nil,
+		offers = offers,
+		renew = WindConfig.PPA_WINDOW_S - now % WindConfig.PPA_WINDOW_S,
+	}))
+	setAttr(player, "Forecast", park.forecast)
+	setAttr(player, "ForecastIn", park.forecastIn)
 end
 
 -- Sitzungsdaten für den Soft-Launch (Abnahme M5); Analytics darf das Spiel nie stören.
@@ -174,6 +210,10 @@ local function checkGoals(player: Player, park: Park)
 		Remotes.event("Notify"):FireClient(player, ("Research complete: %s"):format(research), "success")
 		logEvent(player, "ResearchDone")
 	end
+	local ppa = ParkLogic.ppaEnd(park.data, os.time())
+	if ppa then
+		Remotes.event("Notify"):FireClient(player, ("Power contract with %s has ended."):format(ppa), "info")
+	end
 	if TechLogic.autoDue(park.data) then
 		repower(player, park, true)
 	end
@@ -209,6 +249,9 @@ local function onAssigned(player: Player, plot: Model)
 		mgrClock = math.random() / WindConfig.MGR_HZ, -- gestaffelt, damit nicht alle Parks im selben Takt planen
 		mgrLog = "",
 		mgrGoal = "",
+		solar = 0,
+		forecast = "",
+		forecastIn = 0,
 	}
 	parks[player] = park
 	local gain, secs = ParkLogic.offline(data, os.time())
@@ -265,14 +308,42 @@ function ParkService.init()
 		if not upgradeLimiter:allow(player) then
 			return
 		end
-		if kind ~= "rotor" and kind ~= "gen" and kind ~= "tower" and kind ~= "cable" then
+		if not TurbineEconomy.isUpgradeKind(kind) then
 			return
 		end
 		local park = parks[player]
 		if not park then
 			return
 		end
-		reply(player, ParkLogic.upgrade(park.data, kind))
+		reply(player, ParkLogic.upgrade(park.data, kind :: TurbineEconomy.UpgradeKind))
+	end)
+
+	local insuranceLimiter = RateLimiter.new(4, 2)
+	Remotes.event("ToggleInsurance").OnServerEvent:Connect(function(player: Player)
+		if not insuranceLimiter:allow(player) then
+			return
+		end
+		local park = parks[player]
+		if not park then
+			return
+		end
+		reply(player, ParkLogic.toggleInsurance(park.data))
+	end)
+
+	local ppaLimiter = RateLimiter.new(4, 2)
+	Remotes.event("SignPpa").OnServerEvent:Connect(function(player: Player, index: unknown, seenF: unknown)
+		if not ppaLimiter:allow(player) then
+			return
+		end
+		if type(index) ~= "number" or index ~= math.floor(index) or index < 1 or index > #WindConfig.PPA_KINDS
+			or type(seenF) ~= "number" then
+			return
+		end
+		local park = parks[player]
+		if not park then
+			return
+		end
+		reply(player, ParkLogic.signPpa(park.data, index, os.time(), seenF))
 	end)
 
 	local shipLimiter = RateLimiter.new(4, 2)
@@ -428,6 +499,9 @@ function ParkService.init()
 			calm = false,
 			stormSoon = false,
 			price = 1,
+			hour = 0,
+			lidar = "",
+			lidarIn = 0,
 			fired = nil,
 		}
 		local rng = WeatherService.rng()
@@ -451,6 +525,7 @@ function ParkService.init()
 						price = weather.price,
 						storm = exposed and weather.storm,
 						rng = rng,
+						hour = weather.hour,
 					}
 					local fired = weather.fired
 					if exposed and fired == "defect" then
@@ -461,8 +536,14 @@ function ParkService.init()
 					elseif exposed and fired and EVENT_TEXT[fired] then
 						Remotes.event("Notify"):FireClient(player, EVENT_TEXT[fired], "info")
 					end
-					local income, broken = ParkLogic.tick(park.data, park.rt, env, dt)
-					park.income, park.wind, park.stalled = income, env.wind, env.storm
+					local income, broken, lapsed = ParkLogic.tick(park.data, park.rt, env, dt)
+					if lapsed then
+						Remotes.event("Notify"):FireClient(player, "Insurance ended: not enough money for the premium.", "error")
+					end
+					park.solar = TurbineEconomy.solarMw(park.data.pv, weather.hour, env.storm)
+					local lidarOn = exposed and park.data.lidar > 0 and weather.lidar ~= ""
+					park.forecast, park.forecastIn = if lidarOn then weather.lidar else "", if lidarOn then weather.lidarIn else 0
+					park.income, park.wind, park.stalled = income, env.wind, ParkLogic.shipsHeld(park.data, env.storm)
 					ParkLogic.trackAverage(park.data, income, dt)
 					park.mgrClock += dt
 					if park.mgrClock >= 1 / WindConfig.MGR_HZ then

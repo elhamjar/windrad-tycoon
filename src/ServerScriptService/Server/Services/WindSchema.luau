@@ -9,7 +9,7 @@
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local WindConfig = require(Shared.Config.WindConfig)
 
-export type Turbine = { cond: number, down: boolean }
+export type Turbine = { cond: number, down: boolean, ins: boolean? } -- ins: Ausfall war versichert (M6)
 
 export type Lock = { jobId: string, time: number }
 
@@ -20,6 +20,9 @@ export type Stats = { repairs: number, gulls: number, storms: number, quests: nu
 
 -- Laufende Forschung: fertig ab Unix-Zeit untilAt (os.time), läuft also auch offline weiter
 export type ResearchJob = { id: string, untilAt: number }
+
+-- Laufender Stromliefervertrag (M6): Festpreis-Faktor f bis Unix-Zeit untilAt
+export type Ppa = { kind: string, f: number, untilAt: number }
 
 export type Data = {
 	version: number,
@@ -47,12 +50,27 @@ export type Data = {
 	kh: number, -- Know-how für die Konzernzentrale
 	perk: { [string]: number }, -- Perk-Stufen (nur bekannte IDs)
 	autoOn: boolean, -- Autopilot eingeschaltet (wirkt nur mit Perk auto)
+	-- M6: Ausbaustufen (WindConfig.EXTRAS), Batterie-Ladestand, Versicherung, Liefervertrag
+	lep: number,
+	kolk: number,
+	cms: number,
+	port: number,
+	heli: number,
+	wake: number,
+	lidar: number,
+	soft: number,
+	tune: number,
+	pv: number,
+	bat: number,
+	soc: number, -- MWh in der Batterie
+	insOn: boolean,
+	ppa: Ppa?,
 	lock: Lock?,
 }
 
 local WindSchema = {}
 
-WindSchema.VERSION = 5 -- 2: ships, contract, contractOn (M2); 3: daily, quests, stats, ach (M3); 4: mgr, saving, avgEps (M4); 5: research, prestige, kh, perk, autoOn (M5)
+WindSchema.VERSION = 6 -- 2: ships, contract, contractOn (M2); 3: daily, quests, stats, ach (M3); 4: mgr, saving, avgEps (M4); 5: research, prestige, kh, perk, autoOn (M5); 6: Ausbauten, soc, insOn, ppa, turbine.ins (M6)
 -- Gültige IDs; die Regeln dazu stehen in GoalsLogic (prüft dort, dass beide Listen passen)
 WindSchema.QUEST_KINDS = { "build", "earn", "maint", "gull" }
 WindSchema.ACH_IDS = { "t10", "full", "e6", "e8", "gull", "week", "storm", "fleet", "max", "quest" }
@@ -106,6 +124,20 @@ function WindSchema.default(): Data
 		kh = 0,
 		perk = {},
 		autoOn = false,
+		lep = 0,
+		kolk = 0,
+		cms = 0,
+		port = 0,
+		heli = 0,
+		wake = 0,
+		lidar = 0,
+		soft = 0,
+		tune = 0,
+		pv = 0,
+		bat = 0,
+		soc = 0,
+		insOn = false,
+		ppa = nil,
 		lock = nil,
 	}
 end
@@ -195,6 +227,20 @@ function WindSchema.sanitize(raw: any): Data
 		end
 	end
 	data.autoOn = source.autoOn == true
+	local levels = data :: any -- Felder je Ausbau-Art (WindConfig.EXTRAS), alle Ganzzahlen bis zur Höchststufe
+	for _, x in WindConfig.EXTRAS do
+		levels[x.kind] = intOr(source[x.kind], #x.cost)
+	end
+	data.soc = numOr(source.soc, 0, 1e6, 0) -- der Takt klemmt auf die aktuelle Kapazität
+	data.insOn = source.insOn == true
+	local ppa = source.ppa
+	if type(ppa) == "table" then
+		for _, k in WindConfig.PPA_KINDS do
+			if k.id == ppa.kind then
+				data.ppa = { kind = k.id, f = numOr(ppa.f, k.lo, k.hi, k.lo), untilAt = intOr(ppa.untilAt, MAX_TIME) }
+			end
+		end
+	end
 	if type(source.turbines) == "table" then
 		local list: { Turbine } = {}
 		for _, t in ipairs(source.turbines) do
@@ -202,7 +248,8 @@ function WindSchema.sanitize(raw: any): Data
 				break
 			end
 			if type(t) == "table" then
-				table.insert(list, { cond = numOr(t.cond, 0, 100, 100), down = t.down == true })
+				local down = t.down == true
+				table.insert(list, { cond = numOr(t.cond, 0, 100, 100), down = down, ins = if down and t.ins == true then true else nil })
 			end
 		end
 		if #list > 0 then

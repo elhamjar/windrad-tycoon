@@ -309,4 +309,38 @@ function GoalsLogic.questView(data: Data): { { [string]: any } }
 	return view
 end
 
+-- M12: Like für einen fremden Park. liker/target = Spielstände, targetId = UserId des Besitzers, now = os.time().
+-- Liefert den Lohn des Besitzers (schon gutgeschrieben) oder nil mit Grund.
+function GoalsLogic.like(liker: Data, target: Data, likerId: number, targetId: number, now: number): (number?, string?)
+	if likerId == targetId then
+		return nil, "own"
+	end
+	local day = GoalsLogic.dayOf(now)
+	if liker.liked.d ~= day then
+		liker.liked = { d = day, ids = {} }
+	end
+	if table.find(liker.liked.ids, targetId) then
+		return nil, "done"
+	end
+	if #liker.liked.ids >= WindConfig.LIKES_PER_DAY then
+		return nil, "limit"
+	end
+	table.insert(liker.liked.ids, targetId)
+	target.likes += 1
+	local reward = math.round(math.max(WindConfig.LIKE_MIN, GoalsLogic.typicalEps(target) * WindConfig.LIKE_REWARD_S))
+	target.money += reward
+	return reward, nil
+end
+
+-- M12: Server-Ziel einer Runde aus den typischen Einnahmen aller Spieler bei Rundenbeginn.
+function GoalsLogic.serverGoalTarget(sumEps: number): number
+	return math.max(WindConfig.GOAL_MIN, math.round(sumEps * WindConfig.GOAL_ROUND_S * WindConfig.GOAL_SHARE))
+end
+
+function GoalsLogic.serverGoalReward(data: Data): number
+	local reward = math.round(math.max(WindConfig.GOAL_REWARD_MIN, GoalsLogic.typicalEps(data) * WindConfig.GOAL_REWARD_S))
+	data.money += reward
+	return reward
+end
+
 return GoalsLogic

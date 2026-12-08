@@ -802,6 +802,73 @@ function HudController.start()
 	parkLegend.Text = ("<font color='#%s'>■</font> OK   <font color='#%s'>■</font> Worn   <font color='#%s'>■</font> Broken   "
 		.. "<font color='#%s'>■</font> Repairing   <font color='#%s'>■</font> Waiting   faded = only here, not on site"):format(
 		hex(STATE_COLORS.o), hex(STATE_COLORS.w), hex(STATE_COLORS.d), hex(STATE_COLORS.r), hex(STATE_COLORS.q))
+	-- M12: Server-Ziel, Reisen (Heim, Lounge) und fremde Parks mit Visit/Like (SocialService).
+	local goalLabel = label(parkScroller, UDim2.new(1, -10, 0, 0), 15)
+	goalLabel.LayoutOrder = 3
+	goalLabel.AutomaticSize = Enum.AutomaticSize.Y
+	goalLabel.TextWrapped = true
+	local function socialRow(order: number): Frame
+		local r = Instance.new("Frame")
+		r.LayoutOrder = order
+		r.Size = UDim2.new(1, -10, 0, TOUCH)
+		r.BackgroundTransparency = 1
+		r.Parent = parkScroller
+		local l = Instance.new("UIListLayout")
+		l.FillDirection = Enum.FillDirection.Horizontal
+		l.VerticalAlignment = Enum.VerticalAlignment.Center
+		l.Padding = UDim.new(0, 6)
+		l.SortOrder = Enum.SortOrder.LayoutOrder
+		l.Parent = r
+		return r
+	end
+	local travel = socialRow(4)
+	button(travel, 110, function() Remotes.event("Visit"):FireServer(0) end).Text = "My park"
+	button(travel, 110, function() Remotes.event("Visit"):FireServer(-1) end).Text = "AFK lounge"
+	local visitRows: { [Player]: { frame: Frame, info: TextLabel } } = {}
+	local function renderSocial()
+		local progress, target = tonumber(workspace:GetAttribute("GoalProgress")) or 0, tonumber(workspace:GetAttribute("GoalTarget")) or 0
+		local left = tonumber(workspace:GetAttribute("GoalLeft")) or 0
+		local clock = ("%d:%02d"):format(left // 60, left % 60)
+		goalLabel.Text = if target <= 0 then "Server goal starts soon."
+			elseif workspace:GetAttribute("GoalDone") == true then ("Server goal reached! New goal in %s."):format(clock)
+			else ("Server goal: earn %s / %s cr together · %s left · everyone gets a bonus"):format(fmt(progress), fmt(target), clock)
+		local order = 10
+		for _, other in Players:GetPlayers() do
+			local plotIndex = tonumber(other:GetAttribute("PlotIndex")) or -1
+			local entry = visitRows[other]
+			if other == player or plotIndex < 1 then
+				if entry then
+					entry.frame:Destroy()
+					visitRows[other] = nil
+				end
+				continue
+			end
+			if not entry then
+				local r = socialRow(order)
+				local info = label(r, UDim2.new(1, -232, 1, 0), 14)
+				info.LayoutOrder = 0
+				info.TextTruncate = Enum.TextTruncate.AtEnd
+				local userId = other.UserId
+				local visit = button(r, 108, function() Remotes.event("Visit"):FireServer(userId) end)
+				visit.Text, visit.LayoutOrder = "Visit", 1
+				local like = button(r, 108, function() Remotes.event("Like"):FireServer(userId) end)
+				like.Text, like.LayoutOrder = "♥ Like", 2
+				entry = { frame = r, info = info }
+				visitRows[other] = entry
+			end
+			local e = entry :: { frame: Frame, info: TextLabel }
+			e.frame.LayoutOrder = order
+			order += 1
+			e.info.Text = ("%s · %d turbines · ♥ %d"):format(other.DisplayName, tonumber(other:GetAttribute("Turbines")) or 0,
+				tonumber(other:GetAttribute("Likes")) or 0)
+		end
+		for other, entry in visitRows do
+			if other.Parent == nil then
+				entry.frame:Destroy()
+				visitRows[other] = nil
+			end
+		end
+	end
 	local function renderPark()
 		local raw = player:GetAttribute("TurbineStates")
 		local codes = if type(raw) == "string" then raw else ""
@@ -832,6 +899,7 @@ function HudController.start()
 			counts.r + counts.q)
 			.. (if n > WindConfig.RENDER_CAP then ("\n%d shown on site, %d more run here (faded)."):format(WindConfig.RENDER_CAP,
 				n - WindConfig.RENDER_CAP) else "")
+		renderSocial()
 	end
 
 	local panels = { upgradesPanel, questPanel, managerPanel, companyPanel, parkPanel }

@@ -26,8 +26,10 @@ local GullService = require(script.Parent.GullService)
 local LeaderboardService = require(script.Parent.LeaderboardService)
 local ManagerLogic = require(script.Parent.ManagerLogic)
 local ParkLogic = require(script.Parent.ParkLogic)
+local ParkVisuals = require(script.Parent.ParkVisuals)
 local PlotService = require(script.Parent.PlotService)
 local RateLimiter = require(script.Parent.RateLimiter)
+local SocialService = require(script.Parent.SocialService)
 local TechLogic = require(script.Parent.TechLogic)
 local TurbineBuilder = require(script.Parent.TurbineBuilder)
 local WeatherService = require(script.Parent.WeatherService)
@@ -181,7 +183,10 @@ local function publish(player: Player, park: Park, ticking: boolean)
 	for _, x in WindConfig.EXTRAS do
 		levels[x.kind] = (data :: any)[x.kind]
 	end
-	if slow then setAttr(player, "Levels", HttpService:JSONEncode(levels)) end
+	if slow then
+		setAttr(player, "Levels", HttpService:JSONEncode(levels))
+		ParkVisuals.sync(park.plot, { cable = data.cable, pv = levels.pv or 0, bat = levels.bat or 0, ely = levels.ely or 0, port = levels.port or 0, heli = levels.heli or 0 })
+	end
 	setAttr(player, "BatMax", math.round(Tech.batteryMwh(data)))
 	setAttr(player, "BatSoc", math.round(math.min(data.soc, Tech.batteryMwh(data))))
 	setAttr(player, "SolarMw", math.round(park.solar * 10) / 10)
@@ -775,6 +780,15 @@ function ParkService.init()
 			local reward, points = GoalsLogic.arcadeReward(park.data, score, elapsed)
 			-- Das Spielfenster liegt über den Meldungen: Ergebnis als Attribut, ArcadeController zeigt es an
 			player:SetAttribute("ArcadeResult", ("%d:%d:%d"):format(points, reward, math.floor(os.clock() * 10)))
+			refresh(player, park)
+		end
+	end)
+	SocialService.init(WorldBuilder.LAND_TOP, function(player: Player)
+		local park = parks[player]
+		return park and park.data
+	end, function(player: Player)
+		local park = parks[player]
+		if park then
 			refresh(player, park)
 		end
 	end)

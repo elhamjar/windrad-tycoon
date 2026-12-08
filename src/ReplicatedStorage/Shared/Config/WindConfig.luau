@@ -113,6 +113,18 @@ WindConfig.ARCADE_MIN_POINT = 10
 WindConfig.ARCADE_POINT_S = 1 -- perfektes Spiel ≈ 0.7 × Park-Ertrag: Bonus, kein Ersatz fürs Bauen
 WindConfig.ARCADE_REACH = 16 -- studs: Start nur am Automaten
 
+-- M12: Social. Like = 1 je Spieler und Park und UTC-Tag; der Besitzer bekommt LIKE_REWARD_S typische Einnahmen.
+WindConfig.LIKES_PER_DAY = 20
+WindConfig.LIKE_REWARD_S = 30
+WindConfig.LIKE_MIN = 100
+-- Server-Ziel: alle zusammen verdienen in GOAL_ROUND_S so viel wie GOAL_SHARE der typischen Einnahmen aller,
+-- dann bekommt jeder GOAL_REWARD_S eigene typische Einnahmen. Je Runde einmal.
+WindConfig.GOAL_ROUND_S = 1200
+WindConfig.GOAL_SHARE = 0.5
+WindConfig.GOAL_MIN = 5000
+WindConfig.GOAL_REWARD_S = 120
+WindConfig.GOAL_REWARD_MIN = 500
+
 -- M4: Manager (Original Z. 823–835, 1673–1716, 1767–1817). Zustand 0 = nicht eingestellt, 1 = an, 2 = pausiert.
 WindConfig.MGR_COST = { build = 50000, repair = 60000 } -- Bauleiter, Werkstattleiter
 WindConfig.MGR_HZ = 1 -- Manager entscheiden einmal je s (nicht in jedem Takt)

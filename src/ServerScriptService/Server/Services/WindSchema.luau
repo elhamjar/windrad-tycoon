@@ -79,12 +79,15 @@ export type Data = {
 	skin: string,
 	advent: { y: number, n: number }, -- Jahr und geöffnete Türchen (der Reihe nach)
 	lifetime: number, -- earned aller abgeschlossenen Durchgänge (Rangliste)
+	-- M12: Likes für den eigenen Park (Summe) und heute vergebene Likes (UTC-Tag, UserIds)
+	likes: number,
+	liked: { d: number, ids: { number } },
 	lock: Lock?,
 }
 
 local WindSchema = {}
 
-WindSchema.VERSION = 8 --2: ships, contract, contractOn (M2); 3: daily, quests, stats, ach (M3); 4: mgr, saving, avgEps (M4); 5: research, prestige, kh, perk, autoOn (M5); 6: Ausbauten, soc, insOn, ppa, turbine.ins (M6); 7: insWait, ely, area, spec, site, sites, parks, h2 (M7); 8: skin, advent, lifetime (M8)
+WindSchema.VERSION = 9 --2: ships, contract, contractOn (M2); 3: daily, quests, stats, ach (M3); 4: mgr, saving, avgEps (M4); 5: research, prestige, kh, perk, autoOn (M5); 6: Ausbauten, soc, insOn, ppa, turbine.ins (M6); 7: insWait, ely, area, spec, site, sites, parks, h2 (M7); 8: skin, advent, lifetime (M8); 9: likes, liked (M12)
 -- Gültige IDs; die Regeln dazu stehen in GoalsLogic (prüft dort, dass beide Listen passen)
 WindSchema.QUEST_KINDS = { "build", "earn", "maint", "gull" }
 WindSchema.ACH_IDS = { "t10", "full", "e6", "e8", "gull", "week", "storm", "fleet", "max", "quest", "advent" }
@@ -163,6 +166,8 @@ function WindSchema.default(): Data
 		skin = "classic",
 		advent = { y = 0, n = 0 },
 		lifetime = 0,
+		likes = 0,
+		liked = { d = 0, ids = {} },
 		lock = nil,
 	}
 end
@@ -300,6 +305,16 @@ function WindSchema.sanitize(raw: any): Data
 	local advent = if type(source.advent) == "table" then source.advent else {}
 	data.advent = { y = intOr(advent.y, 9999), n = intOr(advent.n, 24) }
 	data.lifetime = numOr(source.lifetime, 0, MAX_MONEY, 0)
+	data.likes = intOr(source.likes, 1e9)
+	local liked = if type(source.liked) == "table" then source.liked else {}
+	data.liked = { d = intOr(liked.d, 1e7), ids = {} }
+	if type(liked.ids) == "table" then
+		for _, id in liked.ids do
+			if #data.liked.ids < WindConfig.LIKES_PER_DAY and intOr(id, 1e15) > 0 then
+				table.insert(data.liked.ids, id)
+			end
+		end
+	end
 	if type(source.sites) == "table" then
 		for id in SITE_IDS do
 			if source.sites[id] == true then

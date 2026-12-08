@@ -66,9 +66,11 @@ local function release(player: Player)
 		return
 	end
 	plotByPlayer[player] = nil
-	local turbines = plot:FindFirstChild("Turbines")
-	if turbines then
-		turbines:ClearAllChildren()
+	for _, name in { "Turbines", "Facilities" } do -- Facilities: Ausbauten (ParkVisuals)
+		local folder = plot:FindFirstChild(name)
+		if folder then
+			folder:ClearAllChildren()
+		end
 	end
 	setOwnerLabel(plot, "Free Plot")
 	plot:SetAttribute("OwnerUserId", 0)

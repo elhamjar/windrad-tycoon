@@ -119,7 +119,8 @@ function TurbineBuilder.build(index: number, base: CFrame, parent: Instance): Mo
 
 	-- 9 Teile: Fundament, Turm (2 Zylinder, nach oben schlanker), Gondel, Licht, Nabe, 3 Blätter.
 	local UPRIGHT = CFrame.Angles(0, 0, math.rad(90)) -- Zylinderachse (lokal X) nach oben
-	part(model, "Foundation", Vector3.new(5, 5.6, 5.6), base * UPRIGHT,
+	-- Monopile bis zum Meeresgrund (WorldBuilder.SEABED), sonst schwebt er im Terrain-Wasser
+	part(model, "Foundation", Vector3.new(17, 5.6, 5.6), base * CFrame.new(0, -6, 0) * UPRIGHT,
 		{ Shape = Enum.PartType.Cylinder, Color = Color3.fromRGB(226, 196, 70), CanTouch = false })
 	local meshes = meshSet()
 	if meshes then

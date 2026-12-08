@@ -116,7 +116,7 @@ do -- Rangliste: lifetime über Repowering
 end
 
 do -- Schema
-	check("Schema Version 8", S.VERSION == 8)
+	check("Schema Version 8", S.VERSION >= 8)
 	local s = S.sanitize({ advent = { y = 2026, n = 99 }, lifetime = -5 })
 	check("sanitize: Advent geklemmt, lifetime nicht negativ", s.advent.y == 2026 and s.advent.n == 24 and s.lifetime == 0)
 	local s2 = S.sanitize({ advent = { y = 2026, n = 7 }, lifetime = 1e9 })

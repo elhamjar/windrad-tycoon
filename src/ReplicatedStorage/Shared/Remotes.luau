@@ -32,6 +32,8 @@ local NAMES = {
 	"OpenDoor", -- C2S: () nächstes Adventstürchen öffnen (M8)
 	"ArcadeStart", -- C2S: () Runde „Gull Glide“ am Automaten beginnen (M11; Server merkt sich die Startzeit)
 	"ArcadeEnd", -- C2S: (score) Runde beenden; Server deckelt die Punkte auf die Spielzeit (M11)
+	"Visit", -- C2S: (target) 0 = eigener Plot, −1 = AFK-Lounge, sonst UserId eines Spielers mit Plot (M12)
+	"Like", -- C2S: (userId) Park eines anderen Spielers liken, nur in seiner Nähe, 1× je UTC-Tag (M12)
 }
 
 local Remotes = {}

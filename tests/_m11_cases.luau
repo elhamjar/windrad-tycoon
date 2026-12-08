@@ -69,6 +69,27 @@ rt.jobs[5] = { active = false, left = 5 }
 local codes = K.statusCodes(pd, rt)
 check("status codes " .. codes, codes == "owdrq")
 
+-- M12: Likes und Server-Ziel
+local la, lb = S.default(), S.default()
+local mb = lb.money
+local rw = G.like(la, lb, 1, 2, 1e6)
+check("like pays owner", rw ~= nil and rw >= C.LIKE_MIN and lb.money == mb + rw and lb.likes == 1)
+local r2, why2 = G.like(la, lb, 1, 2, 1e6 + 10)
+check("like once per day", r2 == nil and why2 == "done" and lb.likes == 1)
+check("like next day ok", G.like(la, lb, 1, 2, 1e6 + 86400) ~= nil and lb.likes == 2)
+local r4, why4 = G.like(la, la, 1, 1, 1e6)
+check("no self like", r4 == nil and why4 == "own")
+for id = 10, 10 + C.LIKES_PER_DAY do G.like(la, S.default(), 1, id, 3e6) end
+check("daily like limit", #la.liked.ids == C.LIKES_PER_DAY)
+local saneL = S.sanitize({ version = S.VERSION, likes = -5, liked = { d = 3, ids = { 1, 0/0, -2, 4.5, 7 } } })
+check("sanitize likes", saneL.likes == 0 and #saneL.liked.ids == 2 and saneL.liked.d == 3)
+check("goal min", G.serverGoalTarget(0) == C.GOAL_MIN)
+check("goal scales", G.serverGoalTarget(100) == math.max(C.GOAL_MIN, 100 * C.GOAL_ROUND_S * C.GOAL_SHARE))
+local gd = S.default()
+local gm = gd.money
+local gr = G.serverGoalReward(gd)
+check("goal reward", gr >= C.GOAL_REWARD_MIN and gd.money == gm + gr)
+
 if fails > 0 then
 	print(("M11: %d FAIL"):format(fails))
 	error("M11 failed")

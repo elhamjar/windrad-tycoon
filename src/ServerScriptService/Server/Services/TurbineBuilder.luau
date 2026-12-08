@@ -1,6 +1,6 @@
 --!strict
--- TurbineBuilder: eine Turbine aus 8 Teilen (Budget ≤ 12): Fundament, Turm, Gondel, Statuslicht,
--- Rotor = Nabe (verankert) + 3 Blätter, fest verschweißt. Der Server bewegt den Rotor nie;
+-- TurbineBuilder: eine Turbine aus 9 Teilen (Budget ≤ 12): Fundament, Turm (2 Zylinder), Gondel, Statuslicht,
+-- Rotor = Nabe (verankert) + 3 Keilblätter, fest verschweißt. Der Server bewegt den Rotor nie;
 -- der Client dreht ihn lokal über Hub.CFrame (RotorController). Rotorachse = lokale Z-Achse (zum Meer).
 -- Tag „Turbine“, Attribut Stopped (defekt oder in Reparatur).
 
@@ -19,8 +19,8 @@ TurbineBuilder.COLOR_REPAIR = Color3.fromRGB(80, 160, 255)
 
 local WHITE = Color3.fromRGB(235, 238, 240)
 
-local function part(model: Model, name: string, size: Vector3, cframe: CFrame, props: { [string]: any }?): Part
-	local p = Instance.new("Part")
+local function part(model: Model, name: string, size: Vector3, cframe: CFrame, props: { [string]: any }?, class: string?): Part
+	local p = Instance.new(class or "Part") :: Part
 	p.Name = name
 	p.Anchored = true
 	p.Size = size
@@ -46,22 +46,34 @@ function TurbineBuilder.build(index: number, base: CFrame, parent: Instance): Mo
 	model:SetAttribute("Index", index)
 	model:SetAttribute("Stopped", false)
 
-	part(model, "Foundation", Vector3.new(4.5, 6, 4.5), base, { Color = Color3.fromRGB(230, 190, 40) })
-	part(model, "Tower", Vector3.new(TOWER_TOP - 3, 2.2, 2.2),
-		base * CFrame.new(0, (TOWER_TOP + 3) / 2, 0) * CFrame.Angles(0, 0, math.rad(90)), { Shape = Enum.PartType.Cylinder })
-	model.PrimaryPart = part(model, "Nacelle", Vector3.new(3, 3, 6), base * CFrame.new(0, HUB_Y, 1))
-	part(model, "Light", Vector3.new(1, 1, 1), base * CFrame.new(0, HUB_Y + 1.8, -1.5), {
+	-- 9 Teile: Fundament, Turm (2 Zylinder, nach oben schlanker), Gondel, Licht, Nabe, 3 Blätter.
+	local UPRIGHT = CFrame.Angles(0, 0, math.rad(90)) -- Zylinderachse (lokal X) nach oben
+	part(model, "Foundation", Vector3.new(5, 5.6, 5.6), base * UPRIGHT,
+		{ Shape = Enum.PartType.Cylinder, Color = Color3.fromRGB(226, 196, 70), CanTouch = false })
+	local lowerLen, upperLen = 20, TOWER_TOP - 23
+	part(model, "Tower", Vector3.new(lowerLen, 2.4, 2.4), base * CFrame.new(0, 3 + lowerLen / 2, 0) * UPRIGHT,
+		{ Shape = Enum.PartType.Cylinder, CanTouch = false, CastShadow = false })
+	part(model, "TowerTop", Vector3.new(upperLen, 1.7, 1.7), base * CFrame.new(0, 23 + upperLen / 2, 0) * UPRIGHT,
+		{ Shape = Enum.PartType.Cylinder, CanTouch = false, CanCollide = false })
+	-- Gondel: liegender Zylinder entlang Z (zum Meer)
+	model.PrimaryPart = part(model, "Nacelle", Vector3.new(6, 2.6, 2.6), base * CFrame.new(0, HUB_Y, 1) * CFrame.Angles(0, math.rad(90), 0),
+		{ Shape = Enum.PartType.Cylinder, CanTouch = false, CanCollide = false })
+	part(model, "Light", Vector3.new(0.8, 0.8, 0.8), base * CFrame.new(0, HUB_Y + 1.7, -1.5), {
 		Shape = Enum.PartType.Ball,
 		Material = Enum.Material.Neon,
 		Color = TurbineBuilder.COLOR_OK,
 		CanCollide = false,
+		CanTouch = false,
+		CastShadow = false,
 	})
 
-	local hub = part(model, "Hub", Vector3.new(2.4, 2.4, 2.4), base * CFrame.new(0, HUB_Y, 4.6), { Shape = Enum.PartType.Ball })
+	local hub = part(model, "Hub", Vector3.new(2.4, 2.4, 2.4), base * CFrame.new(0, HUB_Y, 4.6),
+		{ Shape = Enum.PartType.Ball, CanCollide = false, CanTouch = false, CanQuery = false, CastShadow = false })
 	for i = 0, 2 do
-		local blade = part(model, "Blade", Vector3.new(1.4, BLADE_LENGTH, 0.4),
-			hub.CFrame * CFrame.Angles(0, 0, i * math.pi * 2 / 3) * CFrame.new(0, 1 + BLADE_LENGTH / 2, 0),
-			{ Anchored = false, CanCollide = false, CanTouch = false, CanQuery = false, CastShadow = false, Massless = true })
+		-- Keilblatt: Sehne an der Wurzel breit, Spitze schmal; Dicke entlang Nabenachse (Z)
+		local blade = part(model, "Blade", Vector3.new(0.3, BLADE_LENGTH, 1.7),
+			hub.CFrame * CFrame.Angles(0, 0, i * math.pi * 2 / 3) * CFrame.new(0, 1 + BLADE_LENGTH / 2, 0) * CFrame.Angles(0, math.rad(90), 0),
+			{ Anchored = false, CanCollide = false, CanTouch = false, CanQuery = false, CastShadow = false, Massless = true }, "WedgePart")
 		local weld = Instance.new("WeldConstraint")
 		weld.Part0 = hub
 		weld.Part1 = blade

@@ -1,5 +1,5 @@
 --!strict
--- TurbineBuilder: eine Turbine aus 9 Teilen (Budget ≤ 12): Fundament, Turm (2 Zylinder), Gondel, Statuslicht,
+-- TurbineBuilder: eine Turbine aus 11 Teilen (Budget ≤ 12): Fundament, Turm (2 Zylinder), Gondel, Statuslicht, 2 Gefahrenfeuer,
 -- Rotor = Nabe (verankert) + 3 Keilblätter, fest verschweißt. Der Server bewegt den Rotor nie;
 -- der Client dreht ihn lokal über Hub.CFrame (RotorController). Rotorachse = lokale Z-Achse (zum Meer).
 -- Tag „Turbine“, Attribut Stopped (defekt oder in Reparatur).
@@ -59,6 +59,19 @@ local function meshSet(): MeshSet?
 	return nil
 end
 
+-- Nachtkennzeichnung wie an echten Anlagen: rotes Gefahrenfeuer auf dem Gondeldach und ein Feuerring am Turm.
+-- Gebaut „aus“ (dunkel); NightController schaltet nachts im Takt (Tag „AviationLight“). paint() lässt sie aus.
+local LIGHT_OFF = Color3.fromRGB(70, 16, 16)
+local function aviationLights(model: Model, base: CFrame, roofY: number, ringDiameter: number)
+	local beacon = part(model, "Beacon", Vector3.new(0.6, 0.6, 0.6), base * CFrame.new(0, roofY + 0.3, 0.6),
+		{ Shape = Enum.PartType.Ball, Color = LIGHT_OFF, CanCollide = false, CanTouch = false, CanQuery = false, CastShadow = false })
+	local ring = part(model, "TowerLight", Vector3.new(0.3, ringDiameter, ringDiameter),
+		base * CFrame.new(0, 20, 0) * CFrame.Angles(0, 0, math.rad(90)),
+		{ Shape = Enum.PartType.Cylinder, Color = LIGHT_OFF, CanCollide = false, CanTouch = false, CanQuery = false, CastShadow = false })
+	CollectionService:AddTag(beacon, "AviationLight")
+	CollectionService:AddTag(ring, "AviationLight")
+end
+
 local function placeMesh(model: Model, template: MeshPart, name: string, pivot: CFrame, anchored: boolean): MeshPart
 	local m = template:Clone()
 	m.Name = name
@@ -80,6 +93,7 @@ local function buildFromMeshes(model: Model, base: CFrame, parent: Instance, mes
 		Shape = Enum.PartType.Ball, Material = Enum.Material.Neon, Color = TurbineBuilder.COLOR_OK,
 		CanCollide = false, CanTouch = false, CastShadow = false,
 	})
+	aviationLights(model, base, HUB_Y + 1.25, 2.15) -- Blender: Gondeldach HUB_Y + 1.25, Turm Ø ≈ 2.0 bei y = 20
 	local hub = part(model, "Hub", Vector3.new(0.4, 0.4, 0.4), base * CFrame.new(0, HUB_Y, MESH_HUB_FWD),
 		{ Transparency = 1, CanCollide = false, CanTouch = false, CanQuery = false, CastShadow = false })
 	local rotorParts: { [string]: MeshPart } = { Spinner = meshes.hub, Blade = meshes.blades }
@@ -127,6 +141,7 @@ function TurbineBuilder.build(index: number, base: CFrame, parent: Instance): Mo
 		CanTouch = false,
 		CastShadow = false,
 	})
+	aviationLights(model, base, HUB_Y + 1.3, 2.55)
 
 	local hub = part(model, "Hub", Vector3.new(2.4, 2.4, 2.4), base * CFrame.new(0, HUB_Y, 4.6),
 		{ Shape = Enum.PartType.Ball, CanCollide = false, CanTouch = false, CanQuery = false, CastShadow = false })
@@ -153,7 +168,7 @@ function TurbineBuilder.paint(model: Model, skin: { id: string, body: Color3, bl
 	end
 	model:SetAttribute("Skin", skin.id)
 	for _, p in model:GetChildren() do
-		if p:IsA("BasePart") and p.Name ~= "Light" then
+		if p:IsA("BasePart") and p.Name ~= "Light" and not CollectionService:HasTag(p, "AviationLight") then
 			p.Color = if p.Name == "Blade" then skin.blade elseif p.Name == "Foundation" then skin.base else skin.body
 			p.Reflectance = skin.shine or 0
 		end

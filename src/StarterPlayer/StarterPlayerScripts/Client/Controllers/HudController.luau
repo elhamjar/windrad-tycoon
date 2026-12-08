@@ -18,6 +18,7 @@ local GuiService = game:GetService("GuiService")
 local HttpService = game:GetService("HttpService")
 local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
+local ProximityPromptService = game:GetService("ProximityPromptService")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
@@ -999,6 +1000,21 @@ function HudController.start()
 	end)
 	local upgrades = button(barFrame, 120, function()
 		showPanel(upgradesPanel)
+	end)
+	-- Upgrade-Markt in der Stadt (TownBuilder): Prompts mit OpenPanel = "upgrades" öffnen das Panel auf dem Tab OpenTab.
+	ProximityPromptService.PromptTriggered:Connect(function(prompt: ProximityPrompt, who: Player)
+		local tab = prompt:GetAttribute("OpenTab")
+		if who ~= player or prompt:GetAttribute("OpenPanel") ~= "upgrades" then
+			return
+		end
+		if type(tab) == "string" and tabButtons[tab] then
+			currentTab = tab
+		end
+		if upgradesPanel.Visible then
+			render()
+		else
+			showPanel(upgradesPanel)
+		end
 	end)
 	upgrades.Text = "Upgrades"
 	secondary(upgrades)

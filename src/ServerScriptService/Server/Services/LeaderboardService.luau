@@ -44,13 +44,13 @@ local function nameOf(userId: number): string
 	return result
 end
 
--- Tafel mit Titel und LB_SIZE Zeilen; steht hinter dem Spawn, Schrift zeigt Richtung Plots (+Z).
+-- Tafel mit Titel und LB_SIZE Zeilen; steht am Marktplatz gegenüber dem Spawn, Schrift zeigt Richtung Plots (+Z).
 local function buildBoard(): { title: TextLabel, rows: { TextLabel } }
 	local board = Instance.new("Part")
 	board.Name = "Leaderboard"
 	board.Anchored = true
 	board.Size = Vector3.new(26, 18, 1)
-	board.Position = Vector3.new(0, 11, -150)
+	board.Position = Vector3.new(0, 11, -205) -- Südkante des Marktplatzes, Schrift zum Spawn
 	-- Gleiche Tokens wie das HUD (HudController): dunkle Fläche, Türkis-Akzent, gedämpfte Linien
 	local SURFACE = Color3.fromRGB(16, 20, 26)
 	local ACCENT = Color3.fromRGB(38, 198, 178)

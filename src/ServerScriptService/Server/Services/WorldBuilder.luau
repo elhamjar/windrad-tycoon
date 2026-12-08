@@ -10,6 +10,7 @@ local Lighting = game:GetService("Lighting")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local WindConfig = require(Shared.Config.WindConfig)
 local PlotLayout = require(Shared.PlotLayout)
+local TownBuilder = require(script.Parent.TownBuilder)
 
 local WorldBuilder = {}
 
@@ -101,16 +102,6 @@ local function buildYard(x: number, i: number, parent: Instance)
 		Material = Enum.Material.Asphalt, Color = Color3.fromRGB(60, 62, 66) }, parent)
 end
 
-local function wedge(props: { [string]: any }, parent: Instance): WedgePart
-	local w = Instance.new("WedgePart")
-	w.Anchored, w.CanCollide, w.CanTouch, w.CanQuery, w.CastShadow = true, false, false, false, false
-	for key, value in props do
-		(w :: any)[key] = value
-	end
-	w.Parent = parent
-	return w
-end
-
 -- Meer als Terrain-Wasser mit Sandgrund (Wellen, Spiegelung), Flachwasser vor dem Kai, Hügel als Horizont.
 WorldBuilder.SEABED = -12
 local function buildTerrain(width: number)
@@ -119,10 +110,8 @@ local function buildTerrain(width: number)
 	terrain:FillBlock(CFrame.new(0, WorldBuilder.SEABED - 2, 600), Vector3.new(span, 4, 1200), Enum.Material.Sand)
 	terrain:FillBlock(CFrame.new(0, WorldBuilder.SEABED / 2, 600), Vector3.new(span, -WorldBuilder.SEABED, 1200), Enum.Material.Water)
 	terrain:FillBlock(CFrame.new(0, -8, 6), Vector3.new(width, 8, 12), Enum.Material.Sand)
-	terrain:FillBlock(CFrame.new(0, -2, -240), Vector3.new(span, 8, 40), Enum.Material.Grass)
-	for x = -span / 2, span / 2, 240 do
-		terrain:FillBall(Vector3.new(x + (x % 480) / 4, -40, -340), 100, Enum.Material.Grass)
-	end
+	terrain:FillBlock(CFrame.new(0, -2, -620), Vector3.new(span, 8, 360), Enum.Material.Grass) -- Hinterland; Hügel baut TownBuilder
+	terrain:SetMaterialColor(Enum.Material.Grass, Color3.fromRGB(112, 146, 100)) -- wie das Land-Teil, keine sichtbare Naht
 	terrain.WaterColor = Color3.fromRGB(28, 96, 128)
 	terrain.WaterTransparency = 0.3
 	terrain.WaterReflectance = 0.6
@@ -130,12 +119,12 @@ local function buildTerrain(width: number)
 	terrain.WaterWaveSpeed = 10
 end
 
--- Landschaft (nur Deko, ~450 Teile): Straße hinter den Werkshöfen, Bäume, Dünen, Dorf an der Plaza, zwei Leuchttürme.
+-- Landschaft (nur Deko, ~480 Teile): Küstenstraße hinter den Werkshöfen, Bäume, Dünen, zwei Leuchttürme. Stadt: TownBuilder.
 local function buildLandscape(width: number, parent: Folder)
 	local top = WorldBuilder.LAND_TOP
 	local scenery = Instance.new("Folder")
 	scenery.Name = "Scenery"
-	decor({ Name = "Road", Size = Vector3.new(width, 0.12, 8), Position = Vector3.new(0, top + 0.06, -110),
+	decor({ Name = "Road", Size = Vector3.new(width, 0.12, 10), Position = Vector3.new(0, top + 0.06, -110),
 		Material = Enum.Material.Asphalt, Color = Color3.fromRGB(78, 80, 84) }, scenery)
 	local function nearPlot(x: number): boolean
 		for i = 1, WindConfig.PLOT_COUNT do
@@ -148,12 +137,12 @@ local function buildLandscape(width: number, parent: Folder)
 	local rng = Random.new(42)
 	local trees = 0
 	for _ = 1, 600 do
-		if trees >= 200 then
+		if trees >= 260 then
 			break
 		end
-		local x, z = rng:NextNumber(-width / 2 + 15, width / 2 - 15), rng:NextNumber(-214, -30)
-		local blocked = math.abs(z + 110) < 9 or (z > -106 and nearPlot(x)) or (math.abs(x) < 70 and z > -168)
-			or (math.abs(x) < 150 and z < -128 and z > -206)
+		local x, z = rng:NextNumber(-width / 2 + 15, width / 2 - 15), rng:NextNumber(-436, -30)
+		local blocked = math.abs(z + 110) < 10 or (z > -106 and nearPlot(x)) or (math.abs(x) < 70 and z > -106)
+			or (math.abs(x) < 220 and z < -104) or math.abs(z + 470) < 12 -- Stadt, Lounge, Stromtrasse
 		if not blocked then
 			trees += 1
 			local h = rng:NextNumber(4, 8)
@@ -174,27 +163,6 @@ local function buildLandscape(width: number, parent: Folder)
 			local mesh = Instance.new("SpecialMesh")
 			mesh.MeshType = Enum.MeshType.Sphere
 			mesh.Parent = dune
-		end
-	end
-	local walls = { Color3.fromRGB(236, 222, 196), Color3.fromRGB(206, 222, 230), Color3.fromRGB(232, 206, 196), Color3.fromRGB(214, 228, 204) }
-	local roofs = { Color3.fromRGB(150, 70, 60), Color3.fromRGB(70, 84, 100), Color3.fromRGB(120, 90, 70) }
-	local n = 0
-	for _, side in { -1, 1 } do -- Dorf: 2 Reihen × 3 Häuser je Seite, Giebel zur Straße
-		for row = 0, 1 do
-			for k = 0, 2 do
-				n += 1
-				local hx, hz = side * (48 + k * 30), -146 - row * 32
-				local w, h, dpt = 14, 7, 12
-				decor({ Name = "House", Size = Vector3.new(w, h, dpt), Position = Vector3.new(hx, top + h / 2, hz),
-					Material = Enum.Material.SmoothPlastic, Color = walls[n % #walls + 1], CanCollide = true }, scenery)
-				for _, s in { -1, 1 } do
-					wedge({ Name = "Roof", Size = Vector3.new(dpt + 1, 4, w / 2 + 0.5), Material = Enum.Material.SmoothPlastic,
-						Color = roofs[n % #roofs + 1],
-						CFrame = CFrame.new(hx + s * (w / 4 + 0.25), top + h + 2, hz) * CFrame.Angles(0, math.rad(-90 * s), 0) }, scenery)
-				end
-				decor({ Name = "Door", Size = Vector3.new(2.4, 4, 0.2), Position = Vector3.new(hx, top + 2, hz + dpt / 2 + 0.1),
-					Material = Enum.Material.Wood, Color = Color3.fromRGB(96, 70, 52) }, scenery)
-			end
 		end
 	end
 	for _, side in { -1, 1 } do -- Leuchttürme an den Kai-Enden
@@ -305,8 +273,8 @@ function WorldBuilder.build(): { Model }
 	local top = WorldBuilder.LAND_TOP
 	part({
 		Name = "Land",
-		Size = Vector3.new(width, 4, 220),
-		Position = Vector3.new(0, top - 2, -110),
+			Size = Vector3.new(width, 4, 440),
+		Position = Vector3.new(0, top - 2, -220),
 		Material = Enum.Material.Grass,
 		Color = Color3.fromRGB(112, 146, 100),
 	}, world)
@@ -334,18 +302,7 @@ function WorldBuilder.build(): { Model }
 	}, world)
 	buildTerrain(width) -- Meer: Terrain-Wasser, Oberfläche y = 0
 	buildLandscape(width, world)
-	local spawn = Instance.new("SpawnLocation")
-	spawn.Anchored = true
-	spawn.Neutral = true
-	spawn.Size = Vector3.new(14, 1, 14)
-	spawn.Position = Vector3.new(0, top + 0.5, -120)
-	spawn.Material = Enum.Material.Concrete
-	spawn.Color = Color3.fromRGB(150, 156, 160)
-	spawn.Parent = world
-	decor({ -- runder Platz um den Spawn (Tafel bei (0, 11, -150) bleibt frei)
-		Name = "Plaza", Size = Vector3.new(0.2, 32, 32), CFrame = CFrame.new(0, top + 0.1, -120) * UPRIGHT,
-		Shape = Enum.PartType.Cylinder, Material = Enum.Material.Concrete, Color = Color3.fromRGB(182, 186, 188),
-	}, world)
+	TownBuilder.build(world, top, width) -- Stadt mit Marktplatz und Spawn, Hinterland
 
 	local plotsFolder = Instance.new("Folder")
 	plotsFolder.Name = "Plots"

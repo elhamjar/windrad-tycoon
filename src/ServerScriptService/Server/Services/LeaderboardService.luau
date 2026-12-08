@@ -51,34 +51,73 @@ local function buildBoard(): { title: TextLabel, rows: { TextLabel } }
 	board.Anchored = true
 	board.Size = Vector3.new(26, 18, 1)
 	board.Position = Vector3.new(0, 11, -150)
-	board.Color = Color3.fromRGB(13, 17, 36)
+	-- Gleiche Tokens wie das HUD (HudController): dunkle Fläche, Türkis-Akzent, gedämpfte Linien
+	local SURFACE = Color3.fromRGB(16, 20, 26)
+	local ACCENT = Color3.fromRGB(38, 198, 178)
+	local TEXT = Color3.fromRGB(236, 240, 245)
+	board.Color = SURFACE
 	board.Material = Enum.Material.SmoothPlastic
 	board.Parent = Workspace:FindFirstChild("World") or Workspace
 	local gui = Instance.new("SurfaceGui")
 	gui.Face = Enum.NormalId.Back
 	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
 	gui.PixelsPerStud = 30
+	gui.LightInfluence = 0 -- Schrift bleibt bei jedem Licht gleich hell
 	gui.Parent = board
+	-- 780 × 540 px: Innenabstand 24, Titel 64, Linie 2, 10 Zeilen à 38, Abstand 2
+	local card = Instance.new("Frame")
+	card.Size = UDim2.fromScale(1, 1)
+	card.BackgroundColor3 = SURFACE
+	card.BorderSizePixel = 0
+	card.Parent = gui
+	local pad = Instance.new("UIPadding")
+	pad.PaddingLeft, pad.PaddingRight = UDim.new(0, 32), UDim.new(0, 32)
+	pad.PaddingTop, pad.PaddingBottom = UDim.new(0, 24), UDim.new(0, 24)
+	pad.Parent = card
 	local layout = Instance.new("UIListLayout")
 	layout.SortOrder = Enum.SortOrder.LayoutOrder
-	layout.Parent = gui
+	layout.Padding = UDim.new(0, 2)
+	layout.Parent = card
 	local function line(order: number, size: number): TextLabel
 		local l = Instance.new("TextLabel")
 		l.LayoutOrder = order
 		l.Size = UDim2.new(1, 0, 0, size)
-		l.BackgroundTransparency = 1
-		l.Font = Enum.Font.BuilderSansBold
+		l.BackgroundColor3 = Color3.new(1, 1, 1)
+		l.BackgroundTransparency = if order % 2 == 1 then 0.96 else 1 -- zarte Zebrastreifen
+		l.BorderSizePixel = 0
+		l.Font = Enum.Font.BuilderSansMedium
 		l.TextScaled = true
-		l.TextColor3 = Color3.fromRGB(238, 244, 255)
+		l.TextColor3 = TEXT
+		l.TextXAlignment = Enum.TextXAlignment.Left
 		l.Text = ""
-		l.Parent = gui
+		l.Parent = card
+		local limit = Instance.new("UITextSizeConstraint") -- alle Zeilen gleich groß, lange Namen schrumpfen
+		limit.MaxTextSize = 26
+		limit.Parent = l
+		local inner = Instance.new("UIPadding")
+		inner.PaddingLeft, inner.PaddingRight = UDim.new(0, 12), UDim.new(0, 12)
+		inner.PaddingTop, inner.PaddingBottom = UDim.new(0, 4), UDim.new(0, 4)
+		inner.Parent = l
+		local c = Instance.new("UICorner")
+		c.CornerRadius = UDim.new(0, 8)
+		c.Parent = l
 		return l
 	end
-	local title = line(0, 80)
-	title.TextColor3 = Color3.fromRGB(255, 215, 90)
+	local title = line(-1, 64)
+	title.BackgroundTransparency = 1
+	title.Font = Enum.Font.BuilderSansBold
+	title.TextColor3 = ACCENT;
+	(title:FindFirstChildOfClass("UITextSizeConstraint") :: UITextSizeConstraint).MaxTextSize = 40
+	local rule = Instance.new("Frame")
+	rule.LayoutOrder = 0
+	rule.Size = UDim2.new(1, 0, 0, 2)
+	rule.BackgroundColor3 = ACCENT
+	rule.BackgroundTransparency = 0.6
+	rule.BorderSizePixel = 0
+	rule.Parent = card
 	local rows = {}
 	for i = 1, WindConfig.LB_SIZE do
-		table.insert(rows, line(i, 44))
+		table.insert(rows, line(i, 38))
 	end
 	return { title = title, rows = rows }
 end

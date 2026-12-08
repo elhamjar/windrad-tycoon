@@ -18,6 +18,7 @@ local HttpService = game:GetService("HttpService")
 local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
@@ -28,11 +29,28 @@ local TurbineEconomy = require(Shared.TurbineEconomy)
 
 local HudController = {}
 
-local PANEL = Color3.fromRGB(13, 17, 36)
-local BUTTON = Color3.fromRGB(240, 140, 40)
-local BUTTON_OFF = Color3.fromRGB(70, 76, 100)
-local TEXT = Color3.fromRGB(238, 244, 255)
-local DARK_TEXT = Color3.fromRGB(20, 20, 30)
+-- Design-Tokens: eine Fläche, ein Akzent (Wind-Türkis), gedämpfte Zweitknöpfe, feine Linien statt Füllungen
+local PANEL = Color3.fromRGB(16, 20, 26) -- einzige Flächenfarbe (Panels, Hinweis, Meldung)
+local PANEL_ALPHA = 0.15
+local RAISED = Color3.fromRGB(40, 47, 57) -- Zweitknöpfe, Balkenspur
+local STROKE = Color3.fromRGB(255, 255, 255) -- 1-px-Rand, fast durchsichtig
+local STROKE_ALPHA = 0.88
+local BUTTON = Color3.fromRGB(38, 198, 178) -- Akzent: aktive Hauptknöpfe (showPanel vergleicht damit)
+local BUTTON_OFF = Color3.fromRGB(32, 36, 44) -- gesperrt: dunkel, ohne Akzent
+local TEXT = Color3.fromRGB(236, 240, 245)
+local MUTED = Color3.fromRGB(148, 158, 172) -- Beschriftungen, gesperrter Knopftext
+local DARK_TEXT = Color3.fromRGB(6, 30, 28) -- Text auf Akzent (Kontrast > 7:1)
+local GOLD = Color3.fromRGB(255, 205, 96) -- Vorhersage/Warnung
+local SUCCESS = Color3.fromRGB(56, 196, 120)
+local INFO = Color3.fromRGB(96, 164, 255)
+local DANGER = Color3.fromRGB(238, 92, 96) -- Text auf dunkler Fläche, Fehler-Rand
+local BADGE = Color3.fromRGB(214, 52, 64) -- Zählerpunkt, dunkler für weiße Ziffern (≈ 4.7:1)
+local FONT = Enum.Font.BuilderSansMedium
+local FONT_BOLD = Enum.Font.BuilderSansBold
+local RADIUS = 12 -- Panels, Knöpfe
+local RADIUS_SM = 10 -- Hinweis, Meldung
+local PAD = 12 -- Innenabstand waagerecht; senkrecht 8 (Höhenrechnung in layout())
+local GAP = 8 -- Abstand in Listen und Rastern
 local TOUCH = 64 -- Höhe der Knöpfe (≥ 56 px)
 local TOUCH_COMPACT = 58 -- 2×2-Kaufleiste auf Touch/schmalen Bildschirmen (≥ 56 px)
 local JUMP_CLEARANCE = 130 -- px über dem unteren Rand: Platz für den Sprungknopf rechts unten
@@ -97,11 +115,29 @@ local function corner(parent: Instance, radius: number)
 	c.Parent = parent
 end
 
+-- Feiner Rand; Border-Modus, sonst umrandet UIStroke bei Text-Objekten die Schrift
+local function stroke(parent: Instance, color: Color3, transparency: number): UIStroke
+	local s = Instance.new("UIStroke")
+	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	s.Color = color
+	s.Transparency = transparency
+	s.Thickness = 1
+	s.Parent = parent
+	return s
+end
+
+local function padding(parent: Instance, x: number, y: number)
+	local p = Instance.new("UIPadding")
+	p.PaddingLeft, p.PaddingRight = UDim.new(0, x), UDim.new(0, x)
+	p.PaddingTop, p.PaddingBottom = UDim.new(0, y), UDim.new(0, y)
+	p.Parent = parent
+end
+
 local function label(parent: Instance, size: UDim2, textSize: number): TextLabel
 	local l = Instance.new("TextLabel")
 	l.Size = size
 	l.BackgroundTransparency = 1
-	l.Font = Enum.Font.BuilderSansBold
+	l.Font = FONT
 	l.TextSize = textSize
 	l.TextColor3 = TEXT
 	l.TextXAlignment = Enum.TextXAlignment.Left
@@ -109,15 +145,53 @@ local function label(parent: Instance, size: UDim2, textSize: number): TextLabel
 	return l
 end
 
+-- Gamepad-Auswahlring für alle HUD-Knöpfe (Vorlage, wird nicht selbst eingehängt)
+local selectionRing = Instance.new("Frame")
+selectionRing.BackgroundTransparency = 1
+selectionRing.Size = UDim2.new(1, 8, 1, 8)
+selectionRing.Position = UDim2.fromOffset(-4, -4)
+corner(selectionRing, RADIUS + 4)
+stroke(selectionRing, TEXT, 0).Thickness = 2
+
+local PRESS = TweenInfo.new(0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+
 local function button(parent: Instance, width: number, onClick: () -> ()): TextButton
 	local b = Instance.new("TextButton")
 	b.Size = UDim2.fromOffset(width, TOUCH)
 	b.BackgroundColor3 = BUTTON
-	b.Font = Enum.Font.BuilderSansBold
-	b.TextSize = 18
+	b.AutoButtonColor = false -- Hover/Druck übernehmen Overlay und UIScale unten
+	b.Font = FONT_BOLD
+	b.TextSize = 17
 	b.TextColor3 = DARK_TEXT
+	b.SelectionImageObject = selectionRing
 	b.Parent = parent
-	corner(b, 12)
+	corner(b, RADIUS)
+	stroke(b, STROKE, STROKE_ALPHA)
+	-- Hover: heller Schleier; Druck: kurz auf 96 %. Nur bei Eingabe, keine Tweens pro Frame.
+	local hover = Instance.new("Frame")
+	hover.Size = UDim2.fromScale(1, 1)
+	hover.BackgroundColor3 = Color3.new(1, 1, 1)
+	hover.BackgroundTransparency = 1
+	hover.Parent = b
+	corner(hover, RADIUS)
+	local scale = Instance.new("UIScale")
+	scale.Parent = b
+	b.InputBegan:Connect(function(input: InputObject)
+		local t = input.UserInputType
+		if t == Enum.UserInputType.MouseMovement and b.BackgroundColor3 ~= BUTTON_OFF then
+			TweenService:Create(hover, PRESS, { BackgroundTransparency = 0.9 }):Play()
+		elseif t == Enum.UserInputType.MouseButton1 or t == Enum.UserInputType.Touch then
+			TweenService:Create(scale, PRESS, { Scale = 0.96 }):Play()
+		end
+	end)
+	b.InputEnded:Connect(function(input: InputObject)
+		local t = input.UserInputType
+		if t == Enum.UserInputType.MouseMovement then
+			TweenService:Create(hover, PRESS, { BackgroundTransparency = 1 }):Play()
+		elseif t == Enum.UserInputType.MouseButton1 or t == Enum.UserInputType.Touch then
+			TweenService:Create(scale, PRESS, { Scale = 1 }):Play()
+		end
+	end)
 	b.Activated:Connect(function()
 		if player:GetAttribute("DataLoaded") == true then
 			onClick()
@@ -126,16 +200,20 @@ local function button(parent: Instance, width: number, onClick: () -> ()): TextB
 	return b
 end
 
+-- Zweitknopf (Panel-Umschalter): gedämpft statt Akzent, bleibt immer aktiv
+local function secondary(b: TextButton)
+	b.BackgroundColor3 = RAISED
+	b.TextColor3 = TEXT
+end
+
 local function panel(parent: Instance): Frame
 	local f = Instance.new("Frame")
 	f.BackgroundColor3 = PANEL
-	f.BackgroundTransparency = 0.1
+	f.BackgroundTransparency = PANEL_ALPHA
 	f.Parent = parent
-	corner(f, 12)
-	local pad = Instance.new("UIPadding")
-	pad.PaddingLeft, pad.PaddingRight = UDim.new(0, 10), UDim.new(0, 10)
-	pad.PaddingTop, pad.PaddingBottom = UDim.new(0, 8), UDim.new(0, 8)
-	pad.Parent = f
+	corner(f, RADIUS)
+	stroke(f, STROKE, STROKE_ALPHA)
+	padding(f, PAD, GAP)
 	return f
 end
 
@@ -145,13 +223,19 @@ local function list(parent: Instance, horizontal: boolean)
 	l.HorizontalAlignment = Enum.HorizontalAlignment.Center
 	l.VerticalAlignment = Enum.VerticalAlignment.Center
 	l.SortOrder = Enum.SortOrder.LayoutOrder
-	l.Padding = UDim.new(0, 8)
+	l.Padding = UDim.new(0, GAP)
 	l.Parent = parent
 end
 
 local function setEnabled(b: TextButton, enabled: boolean)
+	if not enabled and b.BackgroundColor3 ~= BUTTON_OFF then
+		local hover = b:FindFirstChildOfClass("Frame")
+		if hover then
+			hover.BackgroundTransparency = 1 -- Schleier weg, falls der Knopf unter der Maus gesperrt wird
+		end
+	end
 	b.BackgroundColor3 = if enabled then BUTTON else BUTTON_OFF
-	b.TextColor3 = if enabled then DARK_TEXT else TEXT
+	b.TextColor3 = if enabled then DARK_TEXT else MUTED
 end
 
 -- Senkrechte Liste, die scrollt, wenn das Panel zu niedrig ist
@@ -160,7 +244,9 @@ local function scrollList(parent: Instance): ScrollingFrame
 	s.Size = UDim2.fromScale(1, 1)
 	s.BackgroundTransparency = 1
 	s.BorderSizePixel = 0
-	s.ScrollBarThickness = 6
+	s.ScrollBarThickness = 4
+	s.ScrollBarImageColor3 = MUTED
+	s.ScrollBarImageTransparency = 0.4
 	s.ScrollingDirection = Enum.ScrollingDirection.Y
 	s.CanvasSize = UDim2.new()
 	s.AutomaticCanvasSize = Enum.AutomaticSize.Y
@@ -281,62 +367,78 @@ function HudController.start()
 	stats.Size = UDim2.fromOffset(240, 0)
 	stats.AutomaticSize = Enum.AutomaticSize.Y
 	list(stats, false)
-	local money = label(stats, UDim2.new(1, 0, 0, 30), 28)
-	money.TextColor3 = Color3.fromRGB(255, 215, 90)
-	local income = label(stats, UDim2.new(1, 0, 0, 20), 18)
+	-- Kompakte Karte: Geld groß, Ertrag klein im Akzent, Rest als gedämpfte Beschriftung
+	local statsPad = stats:FindFirstChildOfClass("UIPadding") :: UIPadding
+	statsPad.PaddingTop, statsPad.PaddingBottom = UDim.new(0, PAD), UDim.new(0, PAD)
+	local captionSize = 15
+	local function caption(order: number): TextLabel
+		local l = label(stats, UDim2.new(1, 0, 0, 18), captionSize)
+		l.LayoutOrder = order
+		l.TextColor3 = MUTED
+		return l
+	end
+	local money = label(stats, UDim2.new(1, 0, 0, 32), 30)
+	money.Font = FONT_BOLD
+	local income = label(stats, UDim2.new(1, 0, 0, 18), 16)
+	income.Font = FONT_BOLD
+	income.TextColor3 = BUTTON
 	income.LayoutOrder = 1
-	local wind = label(stats, UDim2.new(1, 0, 0, 20), 18)
-	wind.LayoutOrder = 2
+	local wind = caption(2)
 	local barBack = Instance.new("Frame")
-	barBack.Size = UDim2.new(1, 0, 0, 8)
-	barBack.BackgroundColor3 = Color3.fromRGB(50, 58, 90)
+	barBack.Size = UDim2.new(1, 0, 0, 6)
+	barBack.BackgroundColor3 = RAISED
+	barBack.BorderSizePixel = 0
 	barBack.LayoutOrder = 3
 	barBack.Parent = stats
-	corner(barBack, 4)
+	corner(barBack, 3)
 	local bar = Instance.new("Frame")
-	bar.BackgroundColor3 = Color3.fromRGB(110, 200, 255)
+	bar.BackgroundColor3 = BUTTON
+	bar.BorderSizePixel = 0
 	bar.Parent = barBack
-	corner(bar, 4)
-	local clock = label(stats, UDim2.new(1, 0, 0, 20), 18)
-	clock.LayoutOrder = 4
+	corner(bar, 3)
+	local clock = caption(4)
 	-- Wetter- und Schiffszeile: unsichtbar, wenn leer (UIListLayout lässt sie dann aus)
-	local weather = label(stats, UDim2.new(1, 0, 0, 0), 16)
+	local weather = label(stats, UDim2.new(1, 0, 0, 0), captionSize)
 	weather.LayoutOrder = 5
 	weather.AutomaticSize = Enum.AutomaticSize.Y
 	weather.TextWrapped = true
-	local ships = label(stats, UDim2.new(1, 0, 0, 20), 16)
-	ships.LayoutOrder = 6
-	local count = label(stats, UDim2.new(1, 0, 0, 20), 18)
-	count.LayoutOrder = 7
+	weather.Font = FONT_BOLD
+	local ships = caption(6)
+	local count = caption(7)
 	-- Dauerhaft sichtbar, solange nicht gespeichert wird (der Toast allein ist nach 3 s weg)
-	local guest = label(stats, UDim2.new(1, 0, 0, 20), 18)
-	guest.TextColor3 = Color3.fromRGB(255, 120, 110)
+	local guest = caption(8)
+	guest.Font = FONT_BOLD
+	guest.TextColor3 = DANGER
 	guest.Text = "Not saving (guest mode)"
-	guest.LayoutOrder = 8
-	local streak = label(stats, UDim2.new(1, 0, 0, 0), 16)
+	local streak = label(stats, UDim2.new(1, 0, 0, 0), 14)
 	streak.LayoutOrder = 9
 	streak.AutomaticSize = Enum.AutomaticSize.Y
 	streak.TextWrapped = true
-	streak.TextColor3 = Color3.fromRGB(255, 215, 90)
+	streak.TextColor3 = MUTED
 
-	-- Hinweis und Meldungen oben Mitte
-	local hint = label(gui, UDim2.fromOffset(460, 40), 20)
-	hint.AnchorPoint = Vector2.new(0.5, 0)
+	-- Hinweis und Meldungen oben Mitte (gleiche Fläche und Linie wie die Panels)
+	local function banner(textSize: number): TextLabel
+		local l = label(gui, UDim2.fromOffset(460, 40), textSize)
+		l.AnchorPoint = Vector2.new(0.5, 0)
+		l.TextXAlignment = Enum.TextXAlignment.Center
+		l.TextWrapped = true
+		l.BackgroundColor3 = PANEL
+		l.BackgroundTransparency = PANEL_ALPHA
+		corner(l, RADIUS_SM)
+		padding(l, PAD, 0)
+		return l
+	end
+	local hint = banner(18)
 	hint.Position = UDim2.new(0.5, 0, 0, 12)
-	hint.TextXAlignment = Enum.TextXAlignment.Center
-	hint.TextWrapped = true
-	hint.BackgroundColor3 = PANEL
-	hint.BackgroundTransparency = 0.2
-	corner(hint, 10)
-	local toast = label(gui, UDim2.fromOffset(360, 32), 18)
-	toast.AnchorPoint = Vector2.new(0.5, 0)
+	stroke(hint, STROKE, STROKE_ALPHA)
+	local toast = banner(16)
 	toast.Position = UDim2.new(0.5, 0, 0, 60)
-	toast.TextXAlignment = Enum.TextXAlignment.Center
-	toast.BackgroundColor3 = Color3.fromRGB(150, 40, 40)
-	toast.TextWrapped = true
+	toast.Font = FONT_BOLD
 	toast.AutomaticSize = Enum.AutomaticSize.Y -- lange Meldungen (Willkommen zurück) brechen um statt abgeschnitten zu werden
 	toast.Visible = false
-	corner(toast, 10)
+	-- Art der Meldung als farbiger Rand statt voller Fläche (Farbe setzt nextToast)
+	local toastStroke = stroke(toast, DANGER, 0)
+	toastStroke.Thickness = 1.5
 	-- Hinweis und Meldung liegen über dem Aufgaben-Panel, falls es sie auf schmalen Bildschirmen überdeckt
 	hint.ZIndex, toast.ZIndex = 3, 3
 
@@ -352,7 +454,7 @@ function HudController.start()
 		row.Size = UDim2.new(1, -10, 0, TOUCH) -- Platz für den Scrollbalken
 		row.BackgroundTransparency = 1
 		row.Parent = scroller
-		local info = label(row, UDim2.new(1, -150, 1, 0), 18)
+		local info = label(row, UDim2.new(1, -150, 1, 0), 16)
 		info.TextWrapped = true
 		local buy = button(row, 140, onClick)
 		buy.AnchorPoint = Vector2.new(1, 0)
@@ -377,9 +479,10 @@ function HudController.start()
 		Remotes.event("ToggleInsurance"):FireServer()
 	end)
 	rowCount += 1
-	local ppaStatus = label(scroller, UDim2.new(1, -10, 0, 44), 16)
+	local ppaStatus = label(scroller, UDim2.new(1, -10, 0, 44), 14)
 	ppaStatus.LayoutOrder = rowCount
 	ppaStatus.TextWrapped = true
+	ppaStatus.TextColor3 = MUTED
 	local ppaRows: { { info: TextLabel, buy: TextButton } } = {}
 	local ppaSeen: { [number]: number? } = {} -- angezeigter Preis je Angebot (Server prüft ihn beim Unterschreiben)
 	for i in WindConfig.PPA_KINDS do
@@ -406,7 +509,8 @@ function HudController.start()
 	local questPanel = panel(gui)
 	questPanel.Visible = false
 	local questScroller = scrollList(questPanel)
-	local noQuests = label(questScroller, UDim2.new(1, -10, 0, 30), 18)
+	local noQuests = label(questScroller, UDim2.new(1, -10, 0, 30), 16)
+	noQuests.TextColor3 = MUTED
 	noQuests.Text = "No daily tasks right now"
 	local claimable = { false, false, false }
 	local questRows: { { row: Frame, info: TextLabel, claim: TextButton } } = {}
@@ -471,7 +575,7 @@ function HudController.start()
 	managerStatus.LayoutOrder = 4
 	managerStatus.AutomaticSize = Enum.AutomaticSize.Y
 	managerStatus.TextWrapped = true
-	managerStatus.TextColor3 = Color3.fromRGB(190, 200, 225)
+	managerStatus.TextColor3 = MUTED
 
 	-- M5: Company-Panel (gleiche Lage wie das Manager-Panel): Repowering, Autopilot, Forschung, Konzernzentrale.
 	-- Zeilen wachsen mit dem Text (lange Beschreibungen auf schmalen Bildschirmen), mindestens TOUCH hoch.
@@ -485,6 +589,11 @@ function HudController.start()
 		l.LayoutOrder = companyOrder
 		l.AutomaticSize = Enum.AutomaticSize.Y
 		l.TextWrapped = true
+		if textSize >= 18 then
+			l.Font = FONT_BOLD -- Abschnittstitel
+		else
+			l.TextColor3 = MUTED
+		end
 		return l
 	end
 	local function companyRow(onClick: () -> ()): (Frame, TextLabel, TextButton)
@@ -632,6 +741,7 @@ function HudController.start()
 		t.AnchorPoint = Vector2.new((i - 1) / 2, 0)
 		t.Position = UDim2.fromScale((i - 1) / 2, 0)
 		t.Text = entry.text
+		secondary(t)
 		-- Ein Drittel von 220 px: Schrift schrumpft bei Bedarf, bleibt aber lesbar
 		t.TextScaled = true
 		local limit = Instance.new("UITextSizeConstraint")
@@ -641,20 +751,26 @@ function HudController.start()
 		local pad = Instance.new("UIPadding")
 		pad.PaddingLeft, pad.PaddingRight = UDim.new(0, 4), UDim.new(0, 4)
 		pad.Parent = t
+		local hover = t:FindFirstChildOfClass("Frame") :: Frame -- Hover-Schleier trotz Innenabstand über die ganze Fläche
+		hover.Size, hover.Position = UDim2.new(1, 8, 1, 0), UDim2.fromOffset(-4, 0)
 		toggles[i] = t
 	end
 	local questToggle = toggles[1]
 	-- Zähler hängt über der Ecke, damit er den schmalen Knopftext nicht verdeckt
 	local function newBadge(parent: GuiObject): TextLabel
-		local b = label(parent, UDim2.fromOffset(22, 22), 14)
+		-- Kleiner roter Punkt mit Zahl; Ring in Flächenfarbe trennt ihn vom Knopf
+		local b = label(parent, UDim2.fromOffset(20, 20), 12)
 		b.AnchorPoint = Vector2.new(1, 0)
-		b.Position = UDim2.new(1, 8, 0, -8)
+		b.Position = UDim2.new(1, 6, 0, -6)
 		b.ZIndex = 2
+		b.Font = FONT_BOLD
 		b.TextXAlignment = Enum.TextXAlignment.Center
-		b.BackgroundColor3 = Color3.fromRGB(220, 50, 60)
+		b.TextColor3 = Color3.new(1, 1, 1)
+		b.BackgroundColor3 = BADGE
 		b.BackgroundTransparency = 0
 		b.Visible = false
-		corner(b, 11)
+		corner(b, 10)
+		stroke(b, PANEL, 0).Thickness = 2
 		return b
 	end
 	local badge = newBadge(questToggle)
@@ -682,6 +798,7 @@ function HudController.start()
 		showPanel(upgradesPanel)
 	end)
 	upgrades.Text = "Upgrades"
+	secondary(upgrades)
 	local upBadge = newBadge(upgrades)
 	for i, b in { buyOne, buyTen, repair, upgrades } do
 		b.LayoutOrder = i
@@ -805,17 +922,17 @@ function HudController.start()
 		weather.TextColor3 = TEXT
 		if player:GetAttribute("Sheltered") == true then
 			weather.Text = ("Weather events start at %d turbines"):format(WindConfig.EVENTS_MIN_TURBINES)
-			weather.TextColor3 = Color3.fromRGB(150, 160, 190)
+			weather.TextColor3 = MUTED
 		elseif event == "storm" then
 			weather.Text = ("Storm! %d s – turbines stop above %d m/s"):format(eventLeft,
 				math.floor(tonumber(player:GetAttribute("CutOut")) or WindConfig.CUT_OUT)) -- Taiwan: 30,01 → 30
-			weather.TextColor3 = Color3.fromRGB(255, 120, 110)
+			weather.TextColor3 = DANGER
 		elseif event == "calm" then
 			weather.Text = ("Calm – %d s"):format(eventLeft)
-			weather.TextColor3 = Color3.fromRGB(150, 210, 255)
+			weather.TextColor3 = INFO
 		elseif forecast == "storm" or forecast == "calm" then
 			weather.Text = ("Forecast: %s in %d s"):format(if forecast == "storm" then "Storm" else "Calm", forecastIn)
-			weather.TextColor3 = Color3.fromRGB(255, 215, 90)
+			weather.TextColor3 = GOLD
 		else
 			weather.Text = ""
 		end
@@ -1227,9 +1344,9 @@ function HudController.start()
 	-- Meldungen nacheinander statt sich gegenseitig zu überschreiben (Willkommen zurück + Tagesbonus beim Beitritt);
 	-- Farbe nach Art. Höchstens TOAST_QUEUE warten, bei mehr fällt die älteste wartende weg.
 	local TOAST_COLORS = {
-		success = Color3.fromRGB(40, 130, 70),
-		info = Color3.fromRGB(40, 90, 150),
-		error = Color3.fromRGB(150, 40, 40),
+		success = SUCCESS,
+		info = INFO,
+		error = DANGER,
 	}
 	local TOAST_QUEUE = 4
 	local queue: { { text: string, color: Color3 } } = {}
@@ -1243,7 +1360,7 @@ function HudController.start()
 		end
 		showing = true
 		toast.Text = item.text
-		toast.BackgroundColor3 = item.color
+		toastStroke.Color = item.color
 		toast.Visible = true
 		task.delay(2.5, nextToast)
 	end

@@ -19,6 +19,7 @@ wrap() {
 	cat mock.luau
 	wrap WindConfig $SRC/ReplicatedStorage/Shared/Config/WindConfig.luau
 	wrap PlotLayout $SRC/ReplicatedStorage/Shared/PlotLayout.luau
+	wrap CarBuilder $S/CarBuilder.luau
 	wrap TownBuilder $S/TownBuilder.luau
 	wrap WorldBuilder $S/WorldBuilder.luau
 	wrap ParkVisuals $S/ParkVisuals.luau

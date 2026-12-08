@@ -134,6 +134,15 @@ local function buildLandscape(width: number, parent: Folder)
 		end
 		return false
 	end
+	local stands = PlotLayout.carStands()
+	local function nearStand(x: number, z: number): boolean
+		for _, s in stands do
+			if math.abs(x - s.x - 9) < 24 and math.abs(z - s.z) < 14 then
+				return true
+			end
+		end
+		return false
+	end
 	local rng = Random.new(42)
 	local trees = 0
 	for _ = 1, 600 do
@@ -142,7 +151,7 @@ local function buildLandscape(width: number, parent: Folder)
 		end
 		local x, z = rng:NextNumber(-width / 2 + 15, width / 2 - 15), rng:NextNumber(-436, -30)
 		local blocked = math.abs(z + 110) < 10 or (z > -106 and nearPlot(x)) or (math.abs(x) < 70 and z > -106)
-			or (math.abs(x) < 220 and z < -104) or math.abs(z + 470) < 12 -- Stadt, Lounge, Stromtrasse
+			or (math.abs(x) < 220 and z < -104) or math.abs(z + 470) < 12 or nearStand(x, z) -- Stadt, Stromtrasse, Autostände
 		if not blocked then
 			trees += 1
 			local h = rng:NextNumber(4, 8)

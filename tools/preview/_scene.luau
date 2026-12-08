@@ -3,6 +3,7 @@ __mods.WindConfig = __loaders.WindConfig()
 Shared.Config = { WindConfig = __mods.WindConfig }
 __mods.PlotLayout = __loaders.PlotLayout()
 __mods.TurbineBuilder = __loaders.TurbineBuilder()
+__mods.CarBuilder = __loaders.CarBuilder()
 __mods.TownBuilder = __loaders.TownBuilder()
 __mods.WorldBuilder = __loaders.WorldBuilder()
 __mods.ParkVisuals = __loaders.ParkVisuals()

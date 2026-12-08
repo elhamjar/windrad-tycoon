@@ -4,6 +4,7 @@
 -- Mitte: Marktplatz (Spawn, Wind-Denkmal, Upgrade-Markthalle und 6 Stände mit ProximityPrompt), Mühlenpark,
 -- Gemeinschafts-Windrad mit Solarfeld. Seiten: je 3 Häuserblöcke (Solardächer, Kleinwindräder, Windspiele).
 -- Hinterland: Hochspannungsleitung (z = −470) und Onshore-Windräder auf Hügeln (z ≈ −600).
+-- Mietauto-Stände (M13) an der Küstenstraße, Kiosk-Prompt mit Attribut CarStand (CarService/CarController).
 -- Prompts tragen OpenPanel = "upgrades" und OpenTab (build/upkeep/market); das HUD öffnet das Panel lokal.
 -- Drehende Deko: Model mit Tag „Spin“, verankerter „Hub“ (Achse lokal Z) und angeschweißten Teilen,
 -- Attribut SpinSpeed (rad/s); AmbientController dreht nur lokal. Nur Optik, kein Balancing.
@@ -11,7 +12,11 @@
 local CollectionService = game:GetService("CollectionService")
 local Workspace = game:GetService("Workspace")
 
+local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+
+local CarBuilder = require(script.Parent.CarBuilder)
 local TurbineBuilder = require(script.Parent.TurbineBuilder)
+local PlotLayout = require(Shared.PlotLayout)
 
 local TownBuilder = {}
 
@@ -177,53 +182,144 @@ local function windsock(parent: Instance, x: number, z: number, y: number)
 	end
 end
 
--- Satteldachhaus, Ursprung = Mitte der Hausfront am Boden, Front zeigt lokal +Z zur Straße.
--- Je nach Würfel: Solardach, Kleinwindrad oder Windspiel im Garten, Schornstein, 1–2 Geschosse.
-local function house(parent: Instance, base: CFrame, lotW: number, rng: Random)
-	local w = rng:NextNumber(13, math.min(20, lotW - 14))
-	local d = rng:NextNumber(11, 14)
-	local floors = if rng:NextNumber() < 0.4 then 2 else 1
-	local h = floors * 7
-	local rh = math.max(3.5, w * 0.3)
-	local roof = ROOFS[rng:NextInteger(1, #ROOFS)]
-	box(parent, "Plinth", Vector3.new(w + 0.4, 0.6, d + 0.4), base * CFrame.new(0, 0.3, -d / 2), STONE, Enum.Material.Concrete)
-	box(parent, "House", Vector3.new(w, h, d), base * CFrame.new(0, h / 2 + 0.3, -d / 2), WALLS[rng:NextInteger(1, #WALLS)], SMOOTH, true)
-	for _, s in { -1, 1 } do
-		wedge(parent, "Roof", Vector3.new(d + 1.2, rh, w / 2 + 0.6),
-			base * CFrame.new(s * (w / 4 + 0.3), h + 0.3 + rh / 2, -d / 2) * CFrame.Angles(0, math.rad(-90 * s), 0), roof, SMOOTH, true)
+local BRICKS = { Color3.fromRGB(164, 88, 70), Color3.fromRGB(146, 80, 66), Color3.fromRGB(184, 118, 92) }
+local TRIM = Color3.fromRGB(248, 248, 244)
+
+-- Fenster mit Rahmen (und vorne Sprosse und Bank); Ebene lokal XY, Außenseite zeigt nach dir (+1) oder hinten (−1)
+local function window(parent: Instance, base: CFrame, x: number, y: number, z: number, dir: number, front: boolean)
+	box(parent, "WindowFrame", Vector3.new(3.4, 3.2, 0.16), base * CFrame.new(x, y, z + dir * 0.06), TRIM)
+	local glass = box(parent, "Window", Vector3.new(2.8, 2.6, 0.2), base * CFrame.new(x, y, z + dir * 0.1), GLASS)
+	glass.Reflectance = 0.25
+	if front then
+		box(parent, "Mullion", Vector3.new(0.18, 2.6, 0.24), base * CFrame.new(x, y, z + dir * 0.12), TRIM)
+		box(parent, "Sill", Vector3.new(3.8, 0.25, 0.5), base * CFrame.new(x, y - 1.6, z + dir * 0.3), TRIM)
 	end
-	box(parent, "Door", Vector3.new(2.4, 4.2, 0.3), base * CFrame.new(0, 2.4, 0.1), ROOFS[rng:NextInteger(1, #ROOFS)], Enum.Material.Wood)
-	for f = 1, floors do
-		for _, k in { -1, 1 } do
-			local win = box(parent, "Window", Vector3.new(2.8, 2.6, 0.2), base * CFrame.new(k * w * 0.3, (f - 1) * 7 + 4.2, 0.12), GLASS)
-			win.Reflectance = 0.2
+end
+
+-- Satteldachhaus, Ursprung = Mitte der Hausfront am Boden, Front lokal +Z zur Straße, 10 studs Vorgarten.
+-- Würfel: Putz/Backstein/Holz, 1–2 Geschosse, Giebel in Wandfarbe, Schiefer-Dach mit First, Vordach über der Tür,
+-- Fenster rundum, Garage mit Einfahrt (manchmal mit Auto), Solardach, Schornstein, Kleinwindrad oder Windspiel,
+-- Briefkasten, Hecke oder Lattenzaun, Baum im Garten.
+local function house(parent: Instance, base: CFrame, lotW: number, rng: Random)
+	local w = rng:NextNumber(14, math.min(20, lotW - 20))
+	local d = rng:NextNumber(11, 14)
+	local floors = if rng:NextNumber() < 0.45 then 2 else 1
+	local h, f0 = floors * 7, 0.4 -- Wandhöhe, Oberkante Sockel
+	local eave = f0 + h
+	local rh = math.max(4, w * 0.36)
+	local style = rng:NextInteger(1, 3) -- 1 Putz, 2 Backstein, 3 Holz
+	local wall = if style == 2 then BRICKS[rng:NextInteger(1, #BRICKS)] else WALLS[rng:NextInteger(1, #WALLS)]
+	local wallMat = if style == 2 then Enum.Material.Brick elseif style == 3 then Enum.Material.WoodPlanks else SMOOTH
+	local roof = ROOFS[rng:NextInteger(1, #ROOFS)]
+	local accent = ROOFS[rng:NextInteger(1, #ROOFS)]
+	box(parent, "Plinth", Vector3.new(w + 0.4, 0.8, d + 0.4), base * CFrame.new(0, 0.4, -d / 2), STONE, Enum.Material.Concrete)
+	box(parent, "House", Vector3.new(w, h, d), base * CFrame.new(0, f0 + h / 2, -d / 2), wall, wallMat, true)
+	local run = w / 2 + 1 -- Dach steht 1 stud über (Traufe)
+	local gh = rh * (w / 2) / run -- Giebelhöhe auf der Dachneigung
+	for _, s in { -1, 1 } do
+		wedge(parent, "Roof", Vector3.new(d + 2, rh, run), base * CFrame.new(s * run / 2, eave + rh / 2, -d / 2)
+			* CFrame.Angles(0, math.rad(-90 * s), 0), roof, Enum.Material.Slate, true)
+		for _, z in { -0.2, -d + 0.2 } do -- Giebeldreiecke vorne und hinten in Wandfarbe
+			wedge(parent, "Gable", Vector3.new(0.4, gh, w / 2), base * CFrame.new(s * w / 4, eave + gh / 2, z)
+				* CFrame.Angles(0, math.rad(-90 * s), 0), wall, wallMat, true)
 		end
+	end
+	box(parent, "Ridge", Vector3.new(0.8, 0.4, d + 2.2), base * CFrame.new(0, eave + rh + 0.05, -d / 2), Color3.fromRGB(50, 54, 60), Enum.Material.Slate)
+	if floors == 2 then
+		box(parent, "Cornice", Vector3.new(w + 0.3, 0.35, d + 0.3), base * CFrame.new(0, f0 + 7, -d / 2), TRIM)
+	end
+	-- Tür mit Rahmen, Vordach und Stufe
+	box(parent, "DoorFrame", Vector3.new(3.4, 5.2, 0.2), base * CFrame.new(0, f0 + 2.6, 0.08), TRIM)
+	box(parent, "Door", Vector3.new(2.4, 4.5, 0.3), base * CFrame.new(0, f0 + 2.25, 0.15), accent, Enum.Material.Wood)
+	box(parent, "Porch", Vector3.new(4.4, 0.3, 2), base * CFrame.new(0, f0 + 5.6, 1), roof, Enum.Material.Slate)
+	box(parent, "Step", Vector3.new(4, 0.4, 1.4), base * CFrame.new(0, 0.2, 0.7), STONE, Enum.Material.Concrete)
+	for f = 1, floors do
+		local y = f0 + (f - 1) * 7 + 3.8
+		local xs: { number } = if f == 1 then { -w * 0.3, w * 0.3 } else { -w * 0.3, 0, w * 0.3 }
+		for _, x in xs do
+			window(parent, base, x, y, 0, 1, true)
+			if style == 3 then -- Fensterläden
+				for _, k in { -1, 1 } do
+					box(parent, "Shutter", Vector3.new(1.2, 3, 0.15), base * CFrame.new(x + k * 2.35, y, 0.1), accent, Enum.Material.Wood)
+				end
+			end
+		end
+		for _, x in { -w * 0.25, w * 0.25 } do
+			window(parent, base, x, y, -d, -1, false)
+		end
+	end
+	for _, s in { -1, 1 } do -- Seitenfenster im Erdgeschoss
+		local glass = box(parent, "Window", Vector3.new(0.2, 2.6, 2.8), base * CFrame.new(s * (w / 2 + 0.1), f0 + 3.8, -d / 2), GLASS)
+		glass.Reflectance = 0.25
+		box(parent, "WindowFrame", Vector3.new(0.16, 3.2, 3.4), base * CFrame.new(s * (w / 2 + 0.06), f0 + 3.8, -d / 2), TRIM)
 	end
 	local roll = rng:NextNumber()
 	if roll < 0.55 then -- Solarmodule auf der Dachseite lokal +X
-		local panel = box(parent, "RoofSolar", Vector3.new(w / 2 * 0.72, 0.2, d * 0.74),
-			base * CFrame.new(w / 4 + 0.3, h + 0.3 + rh / 2 + 0.3, -d / 2) * CFrame.Angles(0, 0, -math.atan2(rh, w / 2 + 0.6)),
+		local slope = math.sqrt(run * run + rh * rh)
+		local panel = box(parent, "RoofSolar", Vector3.new(slope * 0.62, 0.2, d * 0.7),
+			base * CFrame.new(run / 2, eave + rh / 2, -d / 2) * CFrame.Angles(0, 0, -math.atan2(rh, run)) * CFrame.new(0, 0.2, 0),
 			Color3.fromRGB(34, 52, 88))
 		panel.Reflectance = 0.3
 	end
-	if rng:NextNumber() < 0.35 then
-		box(parent, "Chimney", Vector3.new(1.6, 4, 1.6), base * CFrame.new(-w / 4, h + rh * 0.6 + 1, -d * 0.7), Color3.fromRGB(150, 90, 74), Enum.Material.Brick)
+	if rng:NextNumber() < 0.4 then
+		local ch = rh * 0.55 + 1.8
+		box(parent, "Chimney", Vector3.new(1.8, ch, 1.8), base * CFrame.new(-w / 4, eave + ch / 2, -d * 0.65), Color3.fromRGB(150, 90, 74), Enum.Material.Brick, true)
+		box(parent, "ChimneyCap", Vector3.new(2.2, 0.3, 2.2), base * CFrame.new(-w / 4, eave + ch + 0.15, -d * 0.65), Color3.fromRGB(70, 74, 80))
+	end
+	local garage = rng:NextNumber() < 0.6
+	local gx = -(w / 2 + 5)
+	if garage then
+		box(parent, "Garage", Vector3.new(9, 6, 10), base * CFrame.new(gx, 3, -5), wall, wallMat, true)
+		box(parent, "GarageRoof", Vector3.new(9.6, 0.4, 10.6), base * CFrame.new(gx, 6.2, -5), roof, Enum.Material.Slate)
+		box(parent, "GarageDoor", Vector3.new(7, 4.6, 0.2), base * CFrame.new(gx, 2.4, 0.08), Color3.fromRGB(226, 228, 228), Enum.Material.Metal)
+		box(parent, "Driveway", Vector3.new(8, 0.12, 10), base * CFrame.new(gx, 0.06, 5), Color3.fromRGB(116, 118, 122), Enum.Material.Asphalt)
+		if rng:NextNumber() < 0.5 then
+			CarBuilder.build(base * CFrame.new(gx, 0.12, 5.1), CarBuilder.COLORS[rng:NextInteger(1, #CarBuilder.COLORS)], false).Parent = parent
+		end
 	end
 	local side = w / 2 + 4.5
 	if roll > 0.6 then
 		smallTurbine(parent, base * CFrame.new(side, 0, -3), rng:NextNumber(12, 16))
 	else -- Windspiel im Vorgarten
-		cyl(parent, "PinStick", 3.4, 0.2, base * CFrame.new(side - 1, 1.7, 3) * UPRIGHT, WHITE)
-		spinner(parent, base * CFrame.new(side - 1, 3.4, 3.2), { ACCENTS[2], ACCENTS[3], ACCENTS[4], ACCENTS[5] }, 0.9, 0.6,
+		cyl(parent, "PinStick", 3.4, 0.2, base * CFrame.new(side - 1, 1.7, 4) * UPRIGHT, WHITE)
+		spinner(parent, base * CFrame.new(side - 1, 3.4, 4.2), { ACCENTS[2], ACCENTS[3], ACCENTS[4], ACCENTS[5] }, 0.9, 0.6,
 			3.5, 0.3, WHITE)
 	end
-	local hedgeW = lotW / 2 - 3
-	for _, k in { -1, 1 } do -- Hecke mit Lücke für den Weg
-		box(parent, "Hedge", Vector3.new(hedgeW, 1.5, 1.1), base * CFrame.new(k * (1.8 + hedgeW / 2), 0.75, 5.2), HEDGE, Enum.Material.Grass)
+	box(parent, "MailboxPost", Vector3.new(0.25, 3.2, 0.25), base * CFrame.new(2.8, 1.6, 8.4), WOOD, Enum.Material.Wood)
+	box(parent, "Mailbox", Vector3.new(0.9, 0.8, 1.4), base * CFrame.new(2.8, 3.4, 8.4), accent)
+	-- Hecke oder (bei Holzhäusern) weißer Lattenzaun, mit Lücke für Weg und Einfahrt
+	local fence = style == 3
+	local inner = if garage then w / 2 + 1 else lotW / 2 - 0.5
+	for _, seg in { { 1.8, lotW / 2 - 0.5 }, { -inner, -1.8 } } do
+		local len = math.abs(seg[2] - seg[1])
+		box(parent, if fence then "Fence" else "Hedge", Vector3.new(len, if fence then 1.3 else 1.5, if fence then 0.3 else 1.1),
+			base * CFrame.new((seg[1] + seg[2]) / 2, if fence then 0.65 else 0.75, 9.3),
+			if fence then TRIM else HEDGE, if fence then Enum.Material.WoodPlanks else Enum.Material.Grass)
 	end
-	box(parent, "Walk", Vector3.new(3, 0.1, 5), base * CFrame.new(0, 0.05, 2.5), WALK, Enum.Material.Concrete)
+	box(parent, "Walk", Vector3.new(2.6, 0.1, 10), base * CFrame.new(0, 0.05, 5), WALK, Enum.Material.Concrete)
 	local back = base * CFrame.new(rng:NextNumber(-lotW / 3, lotW / 3), 0, -d - rng:NextNumber(8, 14))
 	tree(parent, back.X, back.Z, base.Y, rng)
+end
+
+-- Mietauto-Stand (PlotLayout.carStands): 4 Parkplätze ab (x, z) nach +X, Kiosk mit Prompt (Attribut CarStand)
+local function carStand(parent: Instance, top: number, index: number, x: number, z: number)
+	box(parent, "CarBay", Vector3.new(28, 0.12, 15), CFrame.new(x + 10.5, top + 0.06, z), ASPHALT, Enum.Material.Asphalt)
+	for k = 0, 4 do
+		box(parent, "BayLine", Vector3.new(0.3, 0.04, 12), CFrame.new(x - 3.5 + k * 7, top + 0.13, z), WHITE)
+	end
+	local kiosk = box(parent, "CarKiosk", Vector3.new(3, 3.4, 2.4), CFrame.new(x - 7, top + 1.7, z - 2), TEAL, SMOOTH, true)
+	box(parent, "CarKioskRoof", Vector3.new(4, 0.4, 3.4), CFrame.new(x - 7, top + 3.6, z - 2), WHITE)
+	cyl(parent, "CarSignPost", 8, 0.35, CFrame.new(x - 7, top + 4, z + 1.2) * UPRIGHT, STEEL, Enum.Material.Metal)
+	local board = box(parent, "CarSign", Vector3.new(8, 2.2, 0.3), CFrame.new(x - 7, top + 8.4, z + 1.2), Color3.fromRGB(20, 26, 32))
+	sign(board, Enum.NormalId.Front, "CAR RENTAL", "Free · press E at the kiosk", WHITE)
+	sign(board, Enum.NormalId.Back, "CAR RENTAL", "Free · press E at the kiosk", WHITE)
+	local pp = Instance.new("ProximityPrompt")
+	pp.ActionText = "Get car"
+	pp.ObjectText = "Car Rental"
+	pp.MaxActivationDistance = 12
+	pp.RequiresLineOfSight = false
+	pp:SetAttribute("CarStand", index)
+	pp.Parent = kiosk
 end
 
 -- Gehweg-Ring um ein Grundstück (x0..x1, zS..zN), 3 breit, Oberkante 0.3 über dem Land
@@ -265,9 +361,9 @@ local function block(parent: Instance, top: number, x0: number, x1: number, zN: 
 	for k = 0, 2 do
 		local cx = x0 + lotW * (k + 0.5)
 		if not loftsNorth then
-			house(parent, CFrame.new(cx, top, zN - 6), lotW, rng)
+			house(parent, CFrame.new(cx, top, zN - 10), lotW, rng)
 		end
-		house(parent, CFrame.new(cx, top, zS + 6) * CFrame.Angles(0, math.pi, 0), lotW, rng)
+		house(parent, CFrame.new(cx, top, zS + 10) * CFrame.Angles(0, math.pi, 0), lotW, rng)
 	end
 	if loftsNorth then
 		lofts(parent, top, x0, x1, zN - 6)
@@ -569,6 +665,9 @@ function TownBuilder.build(parent: Instance, top: number, width: number)
 		block(town, top, x0, x1, -118, -210, rng, s < 0)
 		block(town, top, x0, x1, -226, -318, rng, false)
 		block(town, top, x0, x1, -334, -427, rng, false)
+	end
+	for i, stand in PlotLayout.carStands() do
+		carStand(town, top, i, stand.x, stand.z)
 	end
 	countryside(town, top, width)
 	town.Parent = parent

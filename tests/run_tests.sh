@@ -6,7 +6,7 @@ cd "$(dirname "$0")"
 LUAU="${LUAU:-luau}"
 SRC=../src
 status=0
-trap 'rm -f _m0_run.luau _m1_run.luau _m2_run.luau _m3_run.luau _m4_run.luau _m5_run.luau _m6_run.luau _m7_run.luau _m8_run.luau _m9_run.luau _m11_run.luau' EXIT
+trap 'rm -f _m0_run.luau _m1_run.luau _m2_run.luau _m3_run.luau _m4_run.luau _m5_run.luau _m6_run.luau _m7_run.luau _m8_run.luau _m9_run.luau _m11_run.luau _m13_run.luau' EXIT
 
 # Modul als Lader-Funktion einbetten: require-Zeilen lesen aus __mods, export type -> type.
 wrap() {
@@ -184,6 +184,17 @@ echo "== M11: AFK-Lounge, Arcade =="
 	cat _m11_cases.luau
 } > _m11_run.luau
 "$LUAU" _m11_run.luau || status=1
+
+echo "== M13: Autos, Stände, NPC-Dialoge =="
+{
+	cat _prelude.luau
+	wrap WindConfig $SRC/ReplicatedStorage/Shared/Config/WindConfig.luau
+	wrap PlotLayout $SRC/ReplicatedStorage/Shared/PlotLayout.luau
+	wrap CarDrive $SRC/ReplicatedStorage/Shared/CarDrive.luau
+	wrap NpcData $SRC/ReplicatedStorage/Shared/NpcData.luau
+	cat _m13_cases.luau
+} > _m13_run.luau
+"$LUAU" _m13_run.luau || status=1
 
 [ "$status" -eq 0 ] && echo "== ALL SUITES PASS ==" || echo "== SOME SUITES FAILED =="
 exit "$status"

@@ -125,6 +125,18 @@ WindConfig.GOAL_MIN = 5000
 WindConfig.GOAL_REWARD_S = 120
 WindConfig.GOAL_REWARD_MIN = 500
 
+-- M13: Mietautos (kostenlos, nur Fortbewegung). Tempo in studs/s, Raten in studs/s², Lenkung in rad/s.
+WindConfig.CAR_MAX_SPEED = 70
+WindConfig.CAR_REVERSE_SHARE = 0.35 -- Rückwärts höchstens dieser Anteil von CAR_MAX_SPEED
+WindConfig.CAR_ACCEL = 28
+WindConfig.CAR_BRAKE = 70
+WindConfig.CAR_COAST = 18 -- Ausrollen ohne Gas
+WindConfig.CAR_TURN = 1.7
+WindConfig.CAR_TURN_FULL_AT = 18 -- ab diesem Tempo volle Lenkung (im Stand keine)
+WindConfig.CAR_IDLE_S = 120 -- leeres Auto verschwindet danach
+WindConfig.CAR_STAND_REACH = 24 -- studs: Auto nur am Stand holen
+WindConfig.CAR_SPAWN_COOLDOWN_S = 3
+
 -- M4: Manager (Original Z. 823–835, 1673–1716, 1767–1817). Zustand 0 = nicht eingestellt, 1 = an, 2 = pausiert.
 WindConfig.MGR_COST = { build = 50000, repair = 60000 } -- Bauleiter, Werkstattleiter
 WindConfig.MGR_HZ = 1 -- Manager entscheiden einmal je s (nicht in jedem Takt)

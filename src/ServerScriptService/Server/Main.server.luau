@@ -3,6 +3,7 @@
 -- 1. Remotes anlegen (Clients warten darauf), Welt und Plots bauen
 -- 2. DataService zuerst (legt beim Beitritt das Profil an und lädt)
 -- 3. ParkService registriert sich bei PlotService.onAssigned, bevor PlotService.init Plots vergibt
+-- 4. Mietautos und Stadtbewohner (M13)
 
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Remotes = require(Shared.Remotes)
@@ -12,12 +13,16 @@ local DataService = require(Services.DataService)
 local ParkService = require(Services.ParkService)
 local PlotService = require(Services.PlotService)
 local WorldBuilder = require(Services.WorldBuilder)
+local CarService = require(Services.CarService)
+local NpcService = require(Services.NpcService)
 
 Remotes.init()
 local plots = WorldBuilder.build()
 DataService.init()
 ParkService.init()
 PlotService.init(plots)
+CarService.init(WorldBuilder.LAND_TOP) -- vor den NPCs: legt die Kollisionsgruppen an
+NpcService.init(WorldBuilder.LAND_TOP)
 
 print("[WindradTycoon] Server bereit")
 

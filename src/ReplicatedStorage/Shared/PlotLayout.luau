@@ -19,4 +19,14 @@ function PlotLayout.slot(k: number): (number, number)
 	return x, WindConfig.GRID_FIRST_ROW + row * WindConfig.GRID_SPACING_Z
 end
 
+-- M13: Mietauto-Stände (x, z) nördlich der Küstenstraße; Autos stehen mit der Front zur Straße (−Z).
+-- Stand 1 vor dem Stadttor, dann je Plot einer 60 studs östlich der Plotmitte (zwischen den Werkshöfen).
+function PlotLayout.carStands(): { { x: number, z: number } }
+	local stands = { { x = 0, z = -96 } }
+	for i = 1, WindConfig.PLOT_COUNT do
+		table.insert(stands, { x = PlotLayout.plotX(i) + 60, z = -96 })
+	end
+	return stands
+end
+
 return PlotLayout

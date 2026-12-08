@@ -31,6 +31,9 @@ local TurbineEconomy = require(Shared.TurbineEconomy)
 
 local HudController = {}
 
+-- M13: Upgrades-Panel auf einem Tab öffnen (Markt-Prompts, NPC-Dialoge); start() setzt die echte Funktion.
+HudController.openUpgrades = function(_tab: string?) end
+
 -- Design-Tokens: eine Fläche, ein Akzent (Wind-Türkis), gedämpfte Zweitknöpfe, feine Linien statt Füllungen
 local PANEL = Color3.fromRGB(16, 20, 26) -- einzige Flächenfarbe (Panels, Hinweis, Meldung)
 local PANEL_ALPHA = 0.15
@@ -1002,18 +1005,20 @@ function HudController.start()
 		showPanel(upgradesPanel)
 	end)
 	-- Upgrade-Markt in der Stadt (TownBuilder): Prompts mit OpenPanel = "upgrades" öffnen das Panel auf dem Tab OpenTab.
-	ProximityPromptService.PromptTriggered:Connect(function(prompt: ProximityPrompt, who: Player)
-		local tab = prompt:GetAttribute("OpenTab")
-		if who ~= player or prompt:GetAttribute("OpenPanel") ~= "upgrades" then
-			return
-		end
-		if type(tab) == "string" and tabButtons[tab] then
+	HudController.openUpgrades = function(tab: string?)
+		if tab and tabButtons[tab] then
 			currentTab = tab
 		end
 		if upgradesPanel.Visible then
 			render()
 		else
 			showPanel(upgradesPanel)
+		end
+	end
+	ProximityPromptService.PromptTriggered:Connect(function(prompt: ProximityPrompt, who: Player)
+		local tab = prompt:GetAttribute("OpenTab")
+		if who == player and prompt:GetAttribute("OpenPanel") == "upgrades" then
+			HudController.openUpgrades(if type(tab) == "string" then tab else nil)
 		end
 	end)
 	upgrades.Text = "Upgrades"

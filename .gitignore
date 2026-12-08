@@ -6,3 +6,4 @@ sourcemap.json
 Backups/
 docs/Backups/
 tests/_*_run.luau
+*.blend1

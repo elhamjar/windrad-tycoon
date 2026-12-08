@@ -71,14 +71,42 @@ function TechLogic.buyPerk(data: Data, id: string): (boolean, string)
 	return true, ""
 end
 
+-- M7: nächster freizuschaltender Standort der Reihe (See/Land); ist sie voll, der anderen; nil = alle frei.
+function TechLogic.nextSite(data: Data, land: boolean): string?
+	local best: WindConfig.Site? = nil
+	for pass = 1, 2 do
+		local wantLand = if pass == 1 then land else not land
+		for _, s in WindConfig.SITES do
+			if s.land == wantLand and not data.sites[s.id] and (best == nil or s.unlock < best.unlock) then
+				best = s
+			end
+		end
+		if best then
+			return best.id
+		end
+	end
+	return nil
+end
+
+-- M7: Reihe für den Autopiloten: der günstigere nächste Standort (Freischaltpreis des Originals)
+function TechLogic.autoLine(data: Data): boolean
+	-- nextSite fällt auf die andere Reihe zurück; entscheidend ist, ob der günstigere Kandidat an Land liegt
+	local sea, land = TechLogic.nextSite(data, false), TechLogic.nextSite(data, true)
+	local pick = if sea and land then (if Tech.SITES[land].unlock < Tech.SITES[sea].unlock then land else sea) else sea or land
+	return pick ~= nil and Tech.SITES[pick].land
+end
+
 -- Repowering: neuer Durchgang mit START_CAP-Geld und frischem Park. Bleibt: Erfolge, Forschung (auch die laufende),
 -- Perks, Know-how, Prestige, Tagesserie, Aufgaben samt Fortschritt, Zähler, Tutorial, Autopilot-Schalter.
--- Manager bleiben nur mit Perk akad. Liefert (ok, Meldung, neue Punkte).
-function TechLogic.repower(data: Data): (boolean, string, number)
+-- Manager bleiben nur mit Perk akad. M7: Parks an allen Standorten neu (Freischaltungen bleiben, man bleibt am
+-- aktuellen Standort), Wasserstoff weg; schaltet den nächsten Standort der Reihe `land` frei.
+-- Liefert (ok, Meldung, neue Punkte, freigeschalteter Standort oder nil).
+function TechLogic.repower(data: Data, land: boolean?): (boolean, string, number, string?)
 	local gain = Tech.prestigeGain(data.earned)
 	if gain <= 0 then
-		return false, ("Repowering needs %d cr earned this run."):format(WindConfig.PRESTIGE_MIN), 0
+		return false, ("Repowering needs %d cr earned this run."):format(WindConfig.PRESTIGE_MIN), 0, nil
 	end
+	local unlocked = TechLogic.nextSite(data, land == true)
 	GoalsLogic.keepProgress(data, function()
 		local fresh = WindSchema.default()
 		data.prestige = math.min(data.prestige + gain, WindConfig.MAX_PRESTIGE)
@@ -102,8 +130,12 @@ function TechLogic.repower(data: Data): (boolean, string, number)
 		if Tech.perk(data, "akad") == 0 then
 			data.mgr = fresh.mgr
 		end
+		data.spec, data.h2, data.parks = 0, 0, {}
+		if unlocked then
+			data.sites[unlocked] = true
+		end
 	end)
-	return true, "", gain
+	return true, "", gain, unlocked
 end
 
 -- Autopilot fällig? (autoDue, Z. 546): an, Perk auto, und mindestens max(3, ⌈50 % der Punkte⌉) neue Punkte.

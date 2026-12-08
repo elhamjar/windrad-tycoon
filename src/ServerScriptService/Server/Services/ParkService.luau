@@ -7,6 +7,9 @@
 
 local AnalyticsService = game:GetService("AnalyticsService")
 local HttpService = game:GetService("HttpService") -- nur JSONEncode, braucht kein HttpEnabled
+local RunService = game:GetService("RunService")
+local TeleportService = game:GetService("TeleportService")
+local Workspace = game:GetService("Workspace")
 
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local WindConfig = require(Shared.Config.WindConfig)
@@ -39,13 +42,34 @@ type Park = {
 	mgrLog: string, -- letzte Manager-Aktion (HUD)
 	mgrGoal: string, -- worauf der Bauleiter spart (HUD)
 	solar: number, -- Solar-MW im letzten Takt (HUD)
-	forecast: string, -- Vorhersage mit LiDAR ("" ohne LiDAR oder ohne Vorhersage)
+	forecast: string, -- Vorhersage am Standort (mit LiDAR früher; "" = keine)
 	forecastIn: number,
+	event: string, -- M7: laufendes Ereignis am Standort ("" = keins)
+	eventLeft: number,
+	away: number, -- M7: Ertrag je s der Parks an anderen Standorten
 }
 
 local ParkService = {}
 
 local parks: { [Player]: Park } = {}
+local travelling: { [Player]: boolean } = {}
+local h2Price = WindConfig.H2_PRICE.mid -- letzter Wert aus WeatherService (für SellH2)
+
+-- M7: Standort dieses Servers: Place-ID aus WindConfig.SITES; in Studio oder ohne Eintrag nil (dann bleibt jeder
+-- Spieler an seinem Standort). Zum Testen in Studio: Workspace-Attribut SiteId.
+local function serverSite(): string?
+	local override = Workspace:GetAttribute("SiteId")
+	if type(override) == "string" and Tech.SITES[override] then
+		return override
+	end
+	for _, s in WindConfig.SITES do
+		if s.placeId ~= 0 and s.placeId == game.PlaceId then
+			return s.id
+		end
+	end
+	return nil
+end
+local SERVER_SITE = serverSite()
 
 local function setAttr(instance: Instance, name: string, value: any)
 	if instance:GetAttribute(name) ~= value then
@@ -90,7 +114,7 @@ local function publish(player: Player, park: Park)
 	setAttr(player, "ParkWind", math.round(park.wind * 10) / 10)
 	setAttr(player, "Sheltered", sheltered(park))
 	setAttr(player, "Ships", data.ships)
-	setAttr(player, "ShipCost", TurbineEconomy.shipCost(data.ships) or -1)
+	setAttr(player, "ShipCost", ParkLogic.shipPrice(data) or -1)
 	setAttr(player, "Jobs", active)
 	setAttr(player, "Queued", queued)
 	setAttr(player, "Stalled", park.stalled and active + queued > 0)
@@ -145,6 +169,7 @@ local function publish(player: Player, park: Park)
 	setAttr(player, "BatSoc", math.round(math.min(data.soc, Tech.batteryMwh(data))))
 	setAttr(player, "SolarMw", math.round(park.solar * 10) / 10)
 	setAttr(player, "Insurance", data.insOn)
+	setAttr(player, "InsWait", math.ceil(data.insWait))
 	setAttr(player, "InsPremium", math.round(ParkLogic.insPremium(data) * 10) / 10)
 	local now = os.time()
 	local offers = {}
@@ -167,6 +192,34 @@ local function publish(player: Player, park: Park)
 	}))
 	setAttr(player, "Forecast", park.forecast)
 	setAttr(player, "ForecastIn", park.forecastIn)
+	-- M7: Standort, Freischaltungen, Preise am Standort, Wasserstoff, Parks an anderen Standorten
+	setAttr(player, "Event", park.event)
+	setAttr(player, "EventLeft", park.eventLeft)
+	setAttr(player, "Site", data.site)
+	setAttr(player, "Land", Tech.site(data).land)
+	setAttr(player, "SitePrice", math.round(Tech.priceMul(data) * 100) / 100)
+	setAttr(player, "MaxTurbines", Tech.maxTurbines(data))
+	local unlocked = {}
+	for _, s in WindConfig.SITES do
+		if data.sites[s.id] then
+			table.insert(unlocked, s.id)
+		end
+	end
+	setAttr(player, "Sites", HttpService:JSONEncode(unlocked))
+	setAttr(player, "NextSea", TechLogic.nextSite(data, false) or "")
+	setAttr(player, "NextLand", TechLogic.nextSite(data, true) or "")
+	local prices = {}
+	for _, kind in { "rotor", "gen", "tower", "cable", "spec" } do
+		prices[kind] = ParkLogic.upgradePrice(data, kind) or -1
+	end
+	for _, x in WindConfig.EXTRAS do
+		prices[x.kind] = if ParkLogic.offered(data, x.kind) then ParkLogic.upgradePrice(data, x.kind) or -1 else -2 -- -2: nicht hier
+	end
+	setAttr(player, "Prices", HttpService:JSONEncode(prices))
+	setAttr(player, "Spec", data.spec)
+	setAttr(player, "H2", math.floor(data.h2))
+	setAttr(player, "ElyMw", TurbineEconomy.elyMw(data.ely))
+	setAttr(player, "AwayIncome", math.round(park.away * 10) / 10)
 end
 
 -- Sitzungsdaten für den Soft-Launch (Abnahme M5); Analytics darf das Spiel nie stören.
@@ -176,20 +229,32 @@ local function logEvent(player: Player, name: string, value: number?)
 	end)
 end
 
--- Repowering ausführen (Knopf oder Autopilot): Spielstand zurücksetzen, Park-Laufzeit und Modelle neu.
-local function repower(player: Player, park: Park, auto: boolean): (boolean, string)
-	local ok, message, gain = TechLogic.repower(park.data)
-	if not ok then
-		return false, message
-	end
+-- Park-Laufzeit und Modelle neu (nach Repowering oder Standortwechsel im selben Server)
+local function resetPark(park: Park)
 	for _, model in park.models do
 		model:Destroy()
 	end
 	park.models, park.rt = {}, ParkLogic.newRuntime()
 	park.income, park.mgrLog, park.mgrGoal = 0, "", ""
+end
+
+-- Repowering ausführen (Knopf oder Autopilot): Spielstand zurücksetzen, Park-Laufzeit und Modelle neu.
+-- land: Reihe für den nächsten Standort (M7)
+local function repower(player: Player, park: Park, auto: boolean, land: boolean): (boolean, string)
+	local ok, message, gain, unlocked = TechLogic.repower(park.data, land)
+	if not ok then
+		return false, message
+	end
+	resetPark(park)
 	Remotes.event("Notify"):FireClient(player, ("%sRepowering complete: +%d points, now +%d %% income · +%d know-how")
 		:format(if auto then "Autopilot: " else "", gain, math.round(park.data.prestige * WindConfig.PRESTIGE_BONUS * 100), gain),
 		"success")
+	if unlocked then
+		task.delay(3.5, function() -- nach der ersten Meldung (Toast 3 s)
+			Remotes.event("Notify"):FireClient(player, ("New site unlocked: %s. Open Company → Sites to go there.")
+				:format(Tech.SITES[unlocked].name), "success")
+		end)
+	end
 	logEvent(player, if auto then "RepowerAuto" else "Repower", gain)
 	return true, ""
 end
@@ -215,7 +280,7 @@ local function checkGoals(player: Player, park: Park)
 		Remotes.event("Notify"):FireClient(player, ("Power contract with %s has ended."):format(ppa), "info")
 	end
 	if TechLogic.autoDue(park.data) then
-		repower(player, park, true)
+		repower(player, park, true, TechLogic.autoLine(park.data))
 	end
 end
 
@@ -252,11 +317,22 @@ local function onAssigned(player: Player, plot: Model)
 		solar = 0,
 		forecast = "",
 		forecastIn = 0,
+		event = "",
+		eventLeft = 0,
+		away = 0,
 	}
 	parks[player] = park
 	local gain, secs = ParkLogic.offline(data, os.time())
+	-- M7: auf dem Server eines Standorts spielt man dessen Park (nach Teleport); nicht freigeschaltet: eigener Standort
+	if SERVER_SITE and data.site ~= SERVER_SITE then
+		local ok = ParkLogic.enterSite(data, park.rt, SERVER_SITE)
+		if not ok then
+			Remotes.event("Notify"):FireClient(player, ("%s is not unlocked yet. You are playing your park in %s.")
+				:format(Tech.SITES[SERVER_SITE].name, Tech.site(data).name), "error")
+		end
+	end
 	if gain > 0 then
-		Remotes.event("Notify"):FireClient(player, ("Welcome back! While you were away (%dh %02dm) your park earned +%d cr (%d %%).")
+		Remotes.event("Notify"):FireClient(player, ("Welcome back! While you were away (%dh %02dm) your parks earned +%d cr (%d %%).")
 			:format(secs // 3600, secs % 3600 // 60, gain, math.round(WindConfig.OFFLINE_RATE * 100)), "success")
 	end
 	checkGoals(player, park)
@@ -267,7 +343,9 @@ function ParkService.init()
 	PlotService.onAssigned(onAssigned)
 	DataService.onLeaving(function(player: Player)
 		parks[player] = nil
+		travelling[player] = nil
 	end)
+	WeatherService.setServerSite(SERVER_SITE or WindConfig.HOME_SITE)
 	DataService.registerCollector(function(player: Player, data: WindSchema.Data)
 		local park = parks[player]
 		if park then
@@ -308,14 +386,76 @@ function ParkService.init()
 		if not upgradeLimiter:allow(player) then
 			return
 		end
-		if not TurbineEconomy.isUpgradeKind(kind) then
+		if kind ~= "spec" and not TurbineEconomy.isUpgradeKind(kind) then
 			return
 		end
 		local park = parks[player]
 		if not park then
 			return
 		end
-		reply(player, ParkLogic.upgrade(park.data, kind :: TurbineEconomy.UpgradeKind))
+		reply(player, ParkLogic.upgrade(park.data, kind :: string))
+	end)
+
+	-- M7: Standort wechseln. Mit Place: Teleport (Speichern beim Verlassen, das Ziel wartet auf den Lock);
+	-- ohne Place (oder in Studio): im selben Server, Park wird getauscht.
+	local travelLimiter = RateLimiter.new(2, 0.2)
+	Remotes.event("Travel").OnServerEvent:Connect(function(player: Player, siteId: unknown)
+		if not travelLimiter:allow(player) then
+			return
+		end
+		if type(siteId) ~= "string" or Tech.SITES[siteId] == nil then
+			return
+		end
+		local park = parks[player]
+		if not park or travelling[player] then
+			return
+		end
+		local site = Tech.SITES[siteId]
+		local allowed, why = ParkLogic.canLeave(park.data, park.rt, siteId)
+		if not allowed then
+			reply(player, false, why)
+			return
+		end
+		if site.placeId ~= 0 and site.placeId ~= game.PlaceId and not RunService:IsStudio() then
+			travelling[player] = true
+			Remotes.event("Notify"):FireClient(player, ("Travelling to %s …"):format(site.name), "info")
+			task.spawn(function()
+				local ok, err = pcall(function()
+					TeleportService:TeleportAsync(site.placeId, { player })
+				end)
+				if not ok then
+					travelling[player] = nil
+					warn("[ParkService] Teleport fehlgeschlagen:", err)
+					Remotes.event("Notify"):FireClient(player, "Travel failed. Please try again.", "error")
+				end
+			end)
+			return
+		end
+		local ok, message = ParkLogic.enterSite(park.data, park.rt, siteId)
+		if ok then
+			resetPark(park)
+			Remotes.event("Notify"):FireClient(player, ("Welcome to %s!"):format(site.name), "success")
+		end
+		reply(player, ok, message)
+	end)
+	TeleportService.TeleportInitFailed:Connect(function(player: Player)
+		travelling[player] = nil
+	end)
+
+	local h2Limiter = RateLimiter.new(4, 2)
+	Remotes.event("SellH2").OnServerEvent:Connect(function(player: Player)
+		if not h2Limiter:allow(player) then
+			return
+		end
+		local park = parks[player]
+		if not park then
+			return
+		end
+		local ok, message, gain = ParkLogic.sellH2(park.data, h2Price)
+		if ok then
+			Remotes.event("Notify"):FireClient(player, ("Hydrogen sold: +%d cr"):format(gain), "success")
+		end
+		reply(player, ok, message)
 	end)
 
 	local insuranceLimiter = RateLimiter.new(4, 2)
@@ -447,15 +587,18 @@ function ParkService.init()
 	end)
 
 	local repowerLimiter = RateLimiter.new(2, 0.2) -- seltene Aktion; Bestätigung macht der Client
-	Remotes.event("Repower").OnServerEvent:Connect(function(player: Player)
+	Remotes.event("Repower").OnServerEvent:Connect(function(player: Player, land: unknown)
 		if not repowerLimiter:allow(player) then
+			return
+		end
+		if land ~= nil and type(land) ~= "boolean" then
 			return
 		end
 		local park = parks[player]
 		if not park then
 			return
 		end
-		reply(player, repower(player, park, false))
+		reply(player, repower(player, park, false, land == true))
 	end)
 
 	local autoLimiter = RateLimiter.new(4, 2)
@@ -484,41 +627,41 @@ function ParkService.init()
 		return park ~= nil and Tech.perk(park.data, "gull") > 0
 	end)
 
-	local EVENT_TEXT = {
-		storm = "Storm! Turbines shut down above 25 m/s, wear is high and ships stay in port.",
-		calm = "Calm: hardly any wind, the rotors stand still.",
-	}
+	local function stormText(park: Park): string
+		return ("Storm! Turbines shut down above %d m/s, wear is high and %s."):format(math.floor(Tech.cutOut(park.data)),
+			if park.data.heli > 0 then "the helicopter works at half speed" else "crews stay in port")
+	end
 
 	-- Ein Fehler in einem Park (oder im Wetter) darf den Takt der anderen nicht beenden: pcall je Schritt.
 	task.spawn(function()
 		local last = os.clock()
-		local weather: WeatherService.Weather = {
-			calmWind = WindConfig.HOME_WIND,
-			wind = WindConfig.HOME_WIND,
-			storm = false,
-			calm = false,
-			stormSoon = false,
-			price = 1,
-			hour = 0,
-			lidar = "",
-			lidarIn = 0,
-			fired = nil,
-		}
+		local weathers: { [string]: WeatherService.Weather } = {}
 		local rng = WeatherService.rng()
 		while true do
 			task.wait(1 / WindConfig.TICK_HZ)
 			local now = os.clock()
 			local dt = math.min(now - last, 1) -- Server-Hänger nicht nachholen
 			last = now
-			local okWind, newWeather = pcall(WeatherService.step, dt)
+			local sites: { [string]: boolean } = {}
+			for _, park in parks do
+				sites[park.data.site] = true
+			end
+			local okWind, newWeather = pcall(WeatherService.step, dt, sites)
 			if okWind then
-				weather = newWeather
+				weathers = newWeather
 			else
 				warn("[ParkService] Wetter-Fehler:", newWeather)
-				weather.fired = nil
+				for _, w in weathers do
+					w.fired = nil
+				end
 			end
 			for player, park in parks do
 				local ok, err = pcall(function()
+					local weather = weathers[park.data.site]
+					if weather == nil then
+						return nil -- Standort gerade gewechselt: Wetter kommt im nächsten Takt
+					end
+					h2Price = weather.h2Price
 					local exposed = not sheltered(park)
 					local env: ParkLogic.Env = {
 						wind = if exposed then weather.wind else weather.calmWind,
@@ -526,6 +669,7 @@ function ParkService.init()
 						storm = exposed and weather.storm,
 						rng = rng,
 						hour = weather.hour,
+						h2Price = weather.h2Price,
 					}
 					local fired = weather.fired
 					if exposed and fired == "defect" then
@@ -533,16 +677,23 @@ function ParkService.init()
 						if index then
 							Remotes.event("Notify"):FireClient(player, ("Turbine #%d broke down: technical fault."):format(index), "error")
 						end
-					elseif exposed and fired and EVENT_TEXT[fired] then
-						Remotes.event("Notify"):FireClient(player, EVENT_TEXT[fired], "info")
+					elseif exposed and fired == "storm" then
+						Remotes.event("Notify"):FireClient(player, stormText(park), "info")
+					elseif exposed and fired == "calm" then
+						Remotes.event("Notify"):FireClient(player, "Calm: hardly any wind, the rotors stand still.", "info")
 					end
 					local income, broken, lapsed = ParkLogic.tick(park.data, park.rt, env, dt)
 					if lapsed then
 						Remotes.event("Notify"):FireClient(player, "Insurance ended: not enough money for the premium.", "error")
 					end
+					park.away = ParkLogic.awayTick(park.data, dt)
 					park.solar = TurbineEconomy.solarMw(park.data.pv, weather.hour, env.storm)
-					local lidarOn = exposed and park.data.lidar > 0 and weather.lidar ~= ""
-					park.forecast, park.forecastIn = if lidarOn then weather.lidar else "", if lidarOn then weather.lidarIn else 0
+					-- Vorhersage am Standort; mit LiDAR früher (M6)
+					local lidarOn = park.data.lidar > 0 and weather.lidar ~= ""
+					park.forecast = if not exposed then "" elseif lidarOn then weather.lidar else weather.forecast
+					park.forecastIn = if not exposed then 0 elseif lidarOn then weather.lidarIn else weather.forecastIn
+					park.event = if exposed then weather.event else ""
+					park.eventLeft = if exposed then weather.eventLeft else 0
 					park.income, park.wind, park.stalled = income, env.wind, ParkLogic.shipsHeld(park.data, env.storm)
 					ParkLogic.trackAverage(park.data, income, dt)
 					park.mgrClock += dt
@@ -563,6 +714,7 @@ function ParkService.init()
 					end
 					checkGoals(player, park)
 					refresh(player, park)
+					return nil
 				end)
 				if not ok then
 					warn(("[ParkService] Takt-Fehler bei %s: %s"):format(player.Name, tostring(err)))

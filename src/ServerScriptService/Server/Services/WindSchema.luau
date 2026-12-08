@@ -16,7 +16,7 @@ export type Lock = { jobId: string, time: number }
 -- Tagesaufgabe: Fortschritt = Zähler jetzt − base (Original Z. 1632)
 export type Quest = { kind: string, base: number, need: number, reward: number, claimed: boolean }
 
-export type Stats = { repairs: number, gulls: number, storms: number, quests: number }
+export type Stats = { repairs: number, gulls: number, storms: number, quests: number, built: number } -- built: M7
 
 -- Laufende Forschung: fertig ab Unix-Zeit untilAt (os.time), läuft also auch offline weiter
 export type ResearchJob = { id: string, untilAt: number }
@@ -64,13 +64,23 @@ export type Data = {
 	bat: number,
 	soc: number, -- MWh in der Batterie
 	insOn: boolean,
+	insWait: number, -- Sekunden bis der Schutz greift (INS_WAIT_S nach dem Einschalten)
 	ppa: Ppa?,
+	-- M7: Standorte. Die Park-Felder (WindConfig.PARK_FIELDS) oben gehören zum Standort `site`; die Parks der anderen
+	-- freigeschalteten Standorte liegen in `parks` (gleiche Felder). Elektrolyseur/Pacht sind EXTRAS (ely, area).
+	ely: number,
+	area: number,
+	spec: number, -- Spezialisierung des aktuellen Standorts gekauft (0/1)
+	site: string,
+	sites: { [string]: boolean }, -- freigeschaltet (Heimat immer)
+	parks: { [string]: { [string]: any } },
+	h2: number, -- kg Wasserstoff im Lager (für alle Parks)
 	lock: Lock?,
 }
 
 local WindSchema = {}
 
-WindSchema.VERSION = 6 -- 2: ships, contract, contractOn (M2); 3: daily, quests, stats, ach (M3); 4: mgr, saving, avgEps (M4); 5: research, prestige, kh, perk, autoOn (M5); 6: Ausbauten, soc, insOn, ppa, turbine.ins (M6)
+WindSchema.VERSION = 7 -- 2: ships, contract, contractOn (M2); 3: daily, quests, stats, ach (M3); 4: mgr, saving, avgEps (M4); 5: research, prestige, kh, perk, autoOn (M5); 6: Ausbauten, soc, insOn, ppa, turbine.ins (M6); 7: insWait, ely, area, spec, site, sites, parks, h2 (M7)
 -- Gültige IDs; die Regeln dazu stehen in GoalsLogic (prüft dort, dass beide Listen passen)
 WindSchema.QUEST_KINDS = { "build", "earn", "maint", "gull" }
 WindSchema.ACH_IDS = { "t10", "full", "e6", "e8", "gull", "week", "storm", "fleet", "max", "quest" }
@@ -114,7 +124,7 @@ function WindSchema.default(): Data
 		contractOn = false,
 		daily = { day = 0, streak = 0 },
 		quests = { day = 0, list = {} },
-		stats = { repairs = 0, gulls = 0, storms = 0, quests = 0 },
+		stats = { repairs = 0, gulls = 0, storms = 0, quests = 0, built = 0 },
 		ach = {},
 		mgr = { build = 0, repair = 0 },
 		saving = { on = false, target = 0 },
@@ -137,13 +147,43 @@ function WindSchema.default(): Data
 		bat = 0,
 		soc = 0,
 		insOn = false,
+		insWait = 0,
 		ppa = nil,
+		ely = 0,
+		area = 0,
+		spec = 0,
+		site = WindConfig.HOME_SITE,
+		sites = { [WindConfig.HOME_SITE] = true },
+		parks = {},
+		h2 = 0,
 		lock = nil,
 	}
 end
 
+local SITE_IDS: { [string]: boolean } = {}
+for _, s in WindConfig.SITES do
+	SITE_IDS[s.id] = true
+end
+
+-- M7: nur die Park-Felder eines (bereits bereinigten) Stands, als abgelegter Park
+function WindSchema.parkOf(data: Data): { [string]: any }
+	local park = {}
+	for _, key in WindConfig.PARK_FIELDS do
+		park[key] = (data :: any)[key]
+	end
+	return park
+end
+
 -- Ältere Versionen werden hier schrittweise angehoben (if raw.version == 1 then ... end).
 local function migrate(raw: { [string]: any }): { [string]: any }
+	-- v7: Bau-Aufgabe zählt stats.built statt der Turbinenzahl; alte Startwerte passen nicht mehr
+	if (tonumber(raw.version) or 0) < 7 and type(raw.quests) == "table" and type(raw.quests.list) == "table" then
+		for _, q in raw.quests.list do
+			if type(q) == "table" and q.kind == "build" then
+				q.base = 0
+			end
+		end
+	end
 	return raw
 end
 
@@ -233,11 +273,33 @@ function WindSchema.sanitize(raw: any): Data
 	end
 	data.soc = numOr(source.soc, 0, 1e6, 0) -- der Takt klemmt auf die aktuelle Kapazität
 	data.insOn = source.insOn == true
+	-- fehlt der Wert in einem alten Stand mit Schutz an, beginnt die Wartezeit neu
+	data.insWait = if data.insOn then numOr(source.insWait, 0, WindConfig.INS_WAIT_S, WindConfig.INS_WAIT_S) else 0
 	local ppa = source.ppa
 	if type(ppa) == "table" then
 		for _, k in WindConfig.PPA_KINDS do
 			if k.id == ppa.kind then
 				data.ppa = { kind = k.id, f = numOr(ppa.f, k.lo, k.hi, k.lo), untilAt = intOr(ppa.untilAt, MAX_TIME) }
+			end
+		end
+	end
+	data.spec = intOr(source.spec, 1)
+	data.h2 = numOr(source.h2, 0, WindConfig.MAX_H2, 0)
+	if type(source.sites) == "table" then
+		for id in SITE_IDS do
+			if source.sites[id] == true then
+				data.sites[id] = true
+			end
+		end
+	end
+	data.site = if type(source.site) == "string" and data.sites[source.site] then source.site else WindConfig.HOME_SITE
+	if type(source.parks) == "table" then
+		for id in data.sites do
+			local blob = source.parks[id]
+			if id ~= data.site and type(blob) == "table" then
+				local clean = table.clone(blob)
+				clean.parks, clean.sites, clean.site = nil, nil, nil -- keine Verschachtelung
+				data.parks[id] = WindSchema.parkOf(WindSchema.sanitize(clean))
 			end
 		end
 	end

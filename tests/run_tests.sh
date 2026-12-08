@@ -6,7 +6,7 @@ cd "$(dirname "$0")"
 LUAU="${LUAU:-luau}"
 SRC=../src
 status=0
-trap 'rm -f _m0_run.luau _m1_run.luau _m2_run.luau _m3_run.luau _m4_run.luau _m5_run.luau _m6_run.luau' EXIT
+trap 'rm -f _m0_run.luau _m1_run.luau _m2_run.luau _m3_run.luau _m4_run.luau _m5_run.luau _m6_run.luau _m7_run.luau' EXIT
 
 # Modul als Lader-Funktion einbetten: require-Zeilen lesen aus __mods, export type -> type.
 wrap() {
@@ -120,6 +120,23 @@ echo "== M6: Ausbauten, Solar, Batterie, Versicherung, Liefervertraege =="
 	cat _m6_cases.luau
 } > _m6_run.luau
 "$LUAU" _m6_run.luau || status=1
+
+echo "== M7: Standorte, Onshore, Wasserstoff =="
+{
+	cat _prelude.luau
+	wrap WindConfig $SRC/ReplicatedStorage/Shared/Config/WindConfig.luau
+	wrap PowerCurve $SRC/ReplicatedStorage/Shared/PowerCurve.luau
+	wrap TurbineEconomy $SRC/ReplicatedStorage/Shared/TurbineEconomy.luau
+	wrap Tech $SRC/ReplicatedStorage/Shared/Tech.luau
+	wrap WindModel $SRC/ReplicatedStorage/Shared/WindModel.luau
+	wrap WindSchema $SRC/ServerScriptService/Server/Services/WindSchema.luau
+	wrap GoalsLogic $SRC/ServerScriptService/Server/Services/GoalsLogic.luau
+	wrap ParkLogic $SRC/ServerScriptService/Server/Services/ParkLogic.luau
+	wrap ManagerLogic $SRC/ServerScriptService/Server/Services/ManagerLogic.luau
+	wrap TechLogic $SRC/ServerScriptService/Server/Services/TechLogic.luau
+	cat _m7_cases.luau
+} > _m7_run.luau
+"$LUAU" _m7_run.luau || status=1
 
 [ "$status" -eq 0 ] && echo "== ALL SUITES PASS ==" || echo "== SOME SUITES FAILED =="
 exit "$status"

@@ -22,7 +22,13 @@ export type State = {
 	eventTarget: number,
 	nextKind: Kind, -- Vorhersage
 	untilEvent: number,
+	climate: Climate, -- M7: Standort
 }
+
+-- M7: Klima eines Standorts (mittlerer Wind, Häufigkeit von Sturm und Flaute; Cuxhaven: 10, 1, 1)
+export type Climate = { wind: number, storm: number, calm: number }
+
+local HOME: Climate = { wind = WindConfig.HOME_WIND, storm = 1, calm = 1 }
 
 local KINDS: { Kind } = { "defect", "storm", "calm", "none" }
 
@@ -30,15 +36,22 @@ local function between(rng: Random, range: { number }): number
 	return range[1] + rng:NextNumber() * (range[2] - range[1])
 end
 
--- Gewichtete Auswahl (pickKind), ohne Jahreszeiten und Standortfaktoren (Cuxhaven: alle 1).
-function WindModel.pickKind(rng: Random): Kind
+-- Gewichtete Auswahl (pickKind), ohne Jahreszeiten; Sturm und Flaute × Standortfaktor.
+function WindModel.pickKind(rng: Random, climate: Climate?): Kind
+	local c = climate or HOME
+	local weights = {
+		defect = WindConfig.EVENT_WEIGHTS.defect,
+		storm = WindConfig.EVENT_WEIGHTS.storm * c.storm,
+		calm = WindConfig.EVENT_WEIGHTS.calm * c.calm,
+		none = WindConfig.EVENT_WEIGHTS.none,
+	}
 	local total = 0
 	for _, kind in KINDS do
-		total += WindConfig.EVENT_WEIGHTS[kind]
+		total += weights[kind]
 	end
 	local r = rng:NextNumber() * total
 	for _, kind in KINDS do
-		r -= WindConfig.EVENT_WEIGHTS[kind]
+		r -= weights[kind]
 		if r < 0 then
 			return kind :: Kind
 		end
@@ -46,18 +59,20 @@ function WindModel.pickKind(rng: Random): Kind
 	return "none"
 end
 
-function WindModel.new(rng: Random): State
+function WindModel.new(rng: Random, climate: Climate?): State
+	local c = climate or HOME
 	return {
-		wind = WindConfig.HOME_WIND,
-		target = WindConfig.HOME_WIND,
+		wind = c.wind,
+		target = c.wind,
 		untilTarget = 0,
-		live = WindConfig.HOME_WIND,
+		live = c.wind,
 		offset = 0,
 		event = nil,
 		eventLeft = 0,
 		eventTarget = 0,
-		nextKind = WindModel.pickKind(rng),
+		nextKind = WindModel.pickKind(rng, c),
 		untilEvent = WindConfig.EVENT_FIRST_S,
+		climate = c,
 	}
 end
 
@@ -65,7 +80,7 @@ function WindModel.step(state: State, dt: number, rng: Random) -- Tests reichen 
 	state.untilTarget -= dt
 	if state.untilTarget <= 0 then
 		local spread = WindConfig.TARGET_SPREAD
-		state.target = math.max(0, WindConfig.HOME_WIND - spread + (rng:NextNumber() + rng:NextNumber()) * spread)
+		state.target = math.max(0, state.climate.wind - spread + (rng:NextNumber() + rng:NextNumber()) * spread)
 		state.untilTarget = WindConfig.TARGET_MIN_S + rng:NextNumber() * (WindConfig.TARGET_MAX_S - WindConfig.TARGET_MIN_S)
 	end
 	local wind = state.wind + (state.target - state.wind) * math.min(1, dt * WindConfig.APPROACH)
@@ -86,7 +101,7 @@ function WindModel.stepEvents(state: State, dt: number, rng: Random): Kind?
 	state.untilEvent -= dt
 	if state.untilEvent <= 0 then
 		local kind: Kind = state.nextKind
-		state.nextKind = WindModel.pickKind(rng)
+		state.nextKind = WindModel.pickKind(rng, state.climate)
 		state.untilEvent = between(rng, { WindConfig.EVENT_MIN_S, WindConfig.EVENT_MAX_S })
 		if kind == "defect" then
 			fired = "defect"
@@ -119,6 +134,13 @@ function WindModel.forecast(state: State, window: number?): (Kind?, number)
 		return state.nextKind, math.max(0, math.ceil(state.untilEvent))
 	end
 	return nil, 0
+end
+
+-- M7: Wasserstoffpreis je kg, Zufallsweg mit Rückzug zur Mitte, begrenzt auf lo..hi (Original Z. 1342).
+function WindModel.stepH2(price: number, dt: number, rng: Random): number
+	local p = WindConfig.H2_PRICE
+	local next = price + (p.mid - price) * math.min(1, dt * p.pull) + (rng:NextNumber() - 0.5) * math.sqrt(dt) * p.step
+	return math.clamp(next, p.lo, p.hi)
 end
 
 -- Spielstunde 0..24 aus einer Zeit in Sekunden (Server-Uhr, für alle gleich).

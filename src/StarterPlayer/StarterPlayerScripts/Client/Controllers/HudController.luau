@@ -9,6 +9,9 @@
 -- Forschung, Konzernzentrale; Attribut Tech als JSON). Gamepad: Panel öffnen wählt den ersten aktiven Knopf, B schließt, Y = Company.
 -- M6: im Upgrades-Panel Versicherung (Insurance/InsPremium → ToggleInsurance), Lieferverträge (Ppa als JSON → SignPpa),
 -- weitere Ausbauten (Levels als JSON, SolarMw, BatSoc/BatMax → BuyUpgrade); Spieler-Attribut Forecast (LiDAR) vor Workspace.
+-- M7: Preise aller Ausbauten vom Server (Prices als JSON, −2 = an diesem Standort nicht angeboten → Zeile aus),
+-- Wetter des eigenen Standorts als Spieler-Attribute (Event, Forecast …), Wasserstoff (H2 → SellH2), im Company-Panel
+-- Standorte (Site, Sites als JSON → Travel), Spezialisierung (BuyUpgrade "spec") und Wahl der Reihe fürs Repowering.
 
 local GuiService = game:GetService("GuiService")
 local HttpService = game:GetService("HttpService")
@@ -390,6 +393,10 @@ function HudController.start()
 		end)
 		extraRows[x.kind] = { info = info, buy = buy }
 	end
+	-- M7: Wasserstofflager
+	local h2Info, h2Btn = addRow(function()
+		Remotes.event("SellH2"):FireServer()
+	end)
 
 	-- Aufgaben-Panel (Lage setzt layout()); höchstens 3 Zeilen, scrollt bei wenig Platz
 	local questPanel = panel(gui)
@@ -482,6 +489,7 @@ function HudController.start()
 
 	-- Repowering mit Bestätigung: erstes Tippen schärft den Knopf 6 s lang, zweites feuert
 	local repowerArmedUntil = 0
+	local repowerLand = false -- M7: Reihe für den nächsten Standort (Knopf darunter)
 	local render: () -> () -- unten definiert
 	local _, repowerInfo, repowerBtn = companyRow(function()
 		if num("RepowerGain") <= 0 then
@@ -489,15 +497,37 @@ function HudController.start()
 		end
 		if os.clock() < repowerArmedUntil then
 			repowerArmedUntil = 0
-			Remotes.event("Repower"):FireServer()
+			Remotes.event("Repower"):FireServer(repowerLand)
 		else
 			repowerArmedUntil = os.clock() + 6
 		end
 		render()
 	end)
+	local lineRow, lineInfo, lineBtn = companyRow(function()
+		repowerLand = not repowerLand
+		render()
+	end)
 	local autoRow, autoInfo, autoBtn = companyRow(function()
 		Remotes.event("ToggleAutopilot"):FireServer()
 	end)
+
+	-- M7: Standorte (aktueller Standort, Spezialisierung, Liste mit Reisen)
+	companyLabel(18).Text = "Sites"
+	local siteInfo = companyLabel(15)
+	local _, specInfo, specBtn = companyRow(function()
+		Remotes.event("BuyUpgrade"):FireServer("spec")
+	end)
+	local siteRows: { { info: TextLabel, btn: TextButton } } = {}
+	for _, s in WindConfig.SITES do
+		local _, info, btn = companyRow(function()
+			Remotes.event("Travel"):FireServer(s.id)
+		end)
+		table.insert(siteRows, { info = info, btn = btn })
+	end
+	local siteById: { [string]: WindConfig.Site } = {}
+	for _, s in WindConfig.SITES do
+		siteById[s.id] = s
+	end
 	companyLabel(18).Text = "Research"
 	local researchRows: { { info: TextLabel, btn: TextButton } } = {}
 	for _, r in WindConfig.RESEARCH do
@@ -695,37 +725,46 @@ function HudController.start()
 		money.Text = fmt(cash) .. " cr"
 		local perSecond = num("Income")
 		local gridMw = num("GridMw")
-		income.Text = ("+%s cr/s"):format(if perSecond < 100 then ("%.1f"):format(perSecond) else fmt(perSecond))
+		local away = num("AwayIncome")
+		local function rate(n: number): string
+			return if n < 100 then ("%.1f"):format(n) else fmt(n)
+		end
+		income.Text = ("+%s cr/s"):format(rate(perSecond))
+			.. (if away > 0 then (" · other sites +%s"):format(rate(away)) else "")
 			.. (if player:GetAttribute("GridFull") == true then "  Grid limit" else "") -- Server vergleicht MW, nicht cr
 		guest.Visible = player:GetAttribute("GuestMode") == true
 		wind.Text = ("Wind %.1f m/s"):format(w)
 		bar.Size = UDim2.fromScale(math.clamp(w / WindConfig.WIND_MAX, 0, 1), 1)
 		local broken = num("Broken")
-		count.Text = ("Turbines %d/%d"):format(turbines, WindConfig.MAX_TURBINES)
+		local maxTurbines = player:GetAttribute("MaxTurbines")
+		count.Text = ("Turbines %d/%d"):format(turbines, if type(maxTurbines) == "number" then maxTurbines else WindConfig.MAX_TURBINES)
 			.. (if broken > 0 then ("  ·  %d broken"):format(broken) else "")
 
 		local hourAttr, priceAttr = Workspace:GetAttribute("Hour"), Workspace:GetAttribute("Price")
 		local hour = if type(hourAttr) == "number" then hourAttr % 24 else 0
-		local price = if type(priceAttr) == "number" then priceAttr else priceAt(hour)
+		local sitePrice = player:GetAttribute("SitePrice") -- M7: Strompreis-Faktor des Standorts
+		local siteMul = if type(sitePrice) == "number" then sitePrice else 1
+		local price = (if type(priceAttr) == "number" then priceAttr else priceAt(hour)) * siteMul
 		local trend = priceAt(hour + 1) - priceAt(hour)
 		local minute = math.floor(hour % 1 * 60 + 0.5)
 		clock.Text = ("%02d:%02d · Price ×%.2f %s"):format(math.floor(hour) + minute // 60, minute % 60, price,
 			if trend > 0.02 then "↑" elseif trend < -0.02 then "↓" else "→")
 
-		local event, forecast = Workspace:GetAttribute("Event"), Workspace:GetAttribute("Forecast")
-		local eventLeft = math.ceil(tonumber(Workspace:GetAttribute("EventLeft")) or 0)
-		local forecastIn = math.ceil(tonumber(Workspace:GetAttribute("ForecastIn")) or 0)
-		local ownForecast = player:GetAttribute("Forecast") -- M6: mit LiDAR früher (180 s)
-		if type(ownForecast) == "string" and ownForecast ~= "" then
-			forecast, forecastIn = ownForecast, math.ceil(num("ForecastIn"))
+		-- M7: Wetter des eigenen Standorts (Spieler-Attribute), bis zum ersten Takt das des Servers
+		local function weatherAttr(name: string): any
+			local own = player:GetAttribute(name)
+			return if own ~= nil then own else Workspace:GetAttribute(name)
 		end
+		local event, forecast = weatherAttr("Event"), weatherAttr("Forecast")
+		local eventLeft = math.ceil(tonumber(weatherAttr("EventLeft")) or 0)
+		local forecastIn = math.ceil(tonumber(weatherAttr("ForecastIn")) or 0)
 		weather.TextColor3 = TEXT
 		if player:GetAttribute("Sheltered") == true then
 			weather.Text = ("Weather events start at %d turbines"):format(WindConfig.EVENTS_MIN_TURBINES)
 			weather.TextColor3 = Color3.fromRGB(150, 160, 190)
 		elseif event == "storm" then
-			weather.Text = ("Storm! %d s – turbines stop above %d m/s, ships stay in port"):format(eventLeft,
-				tonumber(player:GetAttribute("CutOut")) or WindConfig.CUT_OUT)
+			weather.Text = ("Storm! %d s – turbines stop above %d m/s"):format(eventLeft,
+				math.floor(tonumber(player:GetAttribute("CutOut")) or WindConfig.CUT_OUT)) -- Taiwan: 30,01 → 30
 			weather.TextColor3 = Color3.fromRGB(255, 120, 110)
 		elseif event == "calm" then
 			weather.Text = ("Calm – %d s"):format(eventLeft)
@@ -739,10 +778,12 @@ function HudController.start()
 		weather.Visible = weather.Text ~= ""
 
 		local shipCount, jobs, queued, left = num("Ships"), num("Jobs"), num("Queued"), num("RepairLeft")
+		local land = player:GetAttribute("Land") == true -- M7: an Land Servicewagen statt Schiffen
+		local shipWord = if land then "Crews" else "Ships"
 		if player:GetAttribute("Stalled") == true then
-			ships.Text = "Ships in port (storm)"
+			ships.Text = if land then "Crews wait out the storm" else "Ships in port (storm)"
 		elseif jobs + queued > 0 then
-			ships.Text = ("Ships %d/%d busy"):format(jobs, shipCount)
+			ships.Text = ("%s %d/%d busy"):format(shipWord, jobs, shipCount)
 				.. (if queued > 0 then (" · %d waiting"):format(queued) else "")
 				.. (if left > 0 then (" · next %d s"):format(math.ceil(left)) else "")
 		else
@@ -778,9 +819,15 @@ function HudController.start()
 			tower = ("+%d%% wind at the hub"):format(levels.tower * WindConfig.TOWER_WIND_PER_LVL * 100),
 			cable = ("park sells up to %s MW"):format(dec1(gridMw)),
 		}
+		-- M7: Preise vom Server (Standort-Baukosten); fehlt einer, gilt er als nicht kaufbar statt gratis
+		local prices = readJson("Prices")
+		local function priceOf(kind: string): number?
+			local p = tonumber(prices[kind])
+			return if p and p >= 0 then p else nil
+		end
 		for _, entry in UPGRADES do
 			local row = upgradeRows[entry.kind]
-			local cost = TurbineEconomy.upgradeCost(entry.kind, levels[entry.kind])
+			local cost = priceOf(entry.kind)
 			row.info.Text = ("%s  Lv %d\n%s"):format(entry.name, levels[entry.kind], effect[entry.kind])
 			row.buy.Text = if cost then fmt(cost) else "MAX"
 			setEnabled(row.buy, loaded and cost ~= nil and cash >= cost)
@@ -789,8 +836,9 @@ function HudController.start()
 		-- Fehlt ShipCost (noch nicht gesetzt), gilt es als Maximum statt als Gratis-Kauf
 		local shipCostAttr = player:GetAttribute("ShipCost")
 		local shipCost = if type(shipCostAttr) == "number" then shipCostAttr else -1
-		shipInfo.Text = ("Ships  %d/%d\nrepair turbines in parallel"):format(shipCount, WindConfig.MAX_SHIPS)
-		shipBuy.Text = if shipCost < 0 then "MAX" else "Buy ship\n" .. fmt(shipCost)
+		shipInfo.Text = ("%s  %d/%d\nrepair turbines in parallel"):format(if land then "Service crews" else "Ships",
+			shipCount, WindConfig.MAX_SHIPS)
+		shipBuy.Text = if shipCost < 0 then "MAX" else (if land then "Buy crew\n" else "Buy ship\n") .. fmt(shipCost)
 		setEnabled(shipBuy, loaded and shipCost >= 0 and cash >= shipCost)
 
 		local contract = player:GetAttribute("Contract")
@@ -807,7 +855,9 @@ function HudController.start()
 
 		-- M6: Versicherung
 		local insured = player:GetAttribute("Insurance") == true
-		insInfo.Text = ("Insurance: %s\n%s cr/s · breakdowns cost %d %%"):format(if insured then "ON" else "OFF",
+		local insWait = num("InsWait")
+		insInfo.Text = ("Insurance: %s\n%s cr/s · breakdowns cost %d %%"):format(
+			if not insured then "OFF" elseif insWait > 0 then ("starts in %d s"):format(insWait) else "ON",
 			dec1(num("InsPremium")), math.floor(WindConfig.INS_PAY * 100 + 0.5))
 		insBtn.Text = if insured then "Cancel" else "Insure"
 		setEnabled(insBtn, loaded)
@@ -838,15 +888,27 @@ function HudController.start()
 		for _, x in WindConfig.EXTRAS do
 			local row = extraRows[x.kind]
 			local lvl = math.floor(tonumber(extraLevels[x.kind]) or 0)
-			local cost = x.cost[lvl + 1]
+			local cost = priceOf(x.kind)
 			local extraText = if x.kind == "pv"
 				then ("%s MW at noon · now %s MW"):format(dec1(WindConfig.PV_MW[lvl + 1] or 0), dec1(num("SolarMw")))
 				elseif x.kind == "bat" then ("%d/%d MWh stored"):format(math.floor(num("BatSoc")), math.floor(num("BatMax")))
+				elseif x.kind == "ely" then ("%s MW · surplus becomes hydrogen"):format(dec1(WindConfig.ELY_MW[lvl + 1] or 0))
+				elseif x.kind == "area" then ("room for %d turbines"):format(math.min(WindConfig.MAX_TURBINES,
+					WindConfig.AREA_MAX[lvl + 1] or WindConfig.MAX_TURBINES))
 				else x.desc
 			row.info.Text = ("%s  Lv %d\n%s"):format(x.name, lvl, extraText)
 			row.buy.Text = if cost then fmt(cost) else "MAX"
 			setEnabled(row.buy, loaded and cost ~= nil and cash >= cost)
+			local frame = row.buy.Parent :: Frame
+			frame.Visible = tonumber(prices[x.kind]) ~= -2 -- an diesem Standort nicht angeboten
 		end
+
+		-- M7: Wasserstoff
+		local h2 = num("H2")
+		local h2Price = tonumber(Workspace:GetAttribute("H2Price")) or WindConfig.H2_PRICE.mid
+		h2Info.Text = ("Hydrogen  %s kg\n%.2f cr/kg · electrolyser %s MW"):format(fmt(h2), h2Price, dec1(num("ElyMw")))
+		h2Btn.Text = if h2 >= 1 then "Sell\n" .. fmt(h2 * h2Price * (1 + num("Bonus") / 100)) else "Sell"
+		setEnabled(h2Btn, loaded and h2 >= 1)
 
 		local prestige = math.floor(num("Prestige"))
 		streak.Text = ("Day streak: %d · Achievements %d/%d · Repowered ×%d · Income +%d %%"):format(
@@ -916,7 +978,7 @@ function HudController.start()
 		-- M5: Company-Panel
 		local gain = math.floor(num("RepowerGain"))
 		repowerInfo.Text = if gain > 0
-			then "Repowering resets park, money, upgrades and managers. You keep research, achievements, perks and know-how."
+			then "Repowering resets all parks, money, upgrades and managers. You keep research, achievements, perks, know-how and unlocked sites."
 			else ("Repowering: +%d points now (each +%d %% income and +1 know-how). Possible from %s earned this run (now %s).")
 				:format(gain, math.floor(WindConfig.PRESTIGE_BONUS * 100 + 0.5), fmt(WindConfig.PRESTIGE_MIN), fmt(num("Earned")))
 		local armed = gain > 0 and os.clock() < repowerArmedUntil
@@ -924,6 +986,56 @@ function HudController.start()
 			elseif gain > 0 then ("Repower\n+%d"):format(gain)
 			else "Repower"
 		setEnabled(repowerBtn, loaded and gain > 0)
+
+		-- M7: Reihe für den nächsten Standort; ist eine Reihe voll, schaltet der Server die andere frei
+		local nextSea, nextLand = player:GetAttribute("NextSea"), player:GetAttribute("NextLand")
+		local seaSite = if type(nextSea) == "string" then siteById[nextSea] else nil
+		local landSite = if type(nextLand) == "string" then siteById[nextLand] else nil
+		if repowerLand and landSite == nil then
+			repowerLand = false
+		elseif not repowerLand and seaSite == nil and landSite ~= nil then
+			repowerLand = true
+		end
+		local nextSite = if repowerLand then landSite else seaSite
+		lineRow.Visible = nextSite ~= nil
+		lineInfo.Text = if nextSite then ("Next repowering unlocks: %s (%s)"):format(nextSite.name,
+			if nextSite.land then "onshore" else "offshore") else ""
+		lineBtn.Text = if repowerLand then "Pick offshore" else "Pick onshore"
+		setEnabled(lineBtn, loaded and seaSite ~= nil and landSite ~= nil)
+
+		-- M7: Standorte
+		local here = siteById[tostring(player:GetAttribute("Site"))] or siteById[WindConfig.HOME_SITE]
+		local unlockedList = player:GetAttribute("Sites")
+		local unlocked: { [string]: boolean } = {}
+		if type(unlockedList) == "string" then
+			local ok, ids = pcall(HttpService.JSONDecode, HttpService, unlockedList)
+			if ok and type(ids) == "table" then
+				for _, id in ids do
+					if type(id) == "string" then
+						unlocked[id] = true
+					end
+				end
+			end
+		end
+		siteInfo.Text = ("You are in %s (%s)\nwind %g m/s · power price ×%g · building ×%g · maintenance ×%g%s"):format(
+			here.name, here.region, here.wind, here.price, here.build, here.maint,
+			if here.land then "\nOnshore: turbines are smaller, quieter at night (22–6 h), land must be leased" else "")
+		local specCost = priceOf("spec")
+		specInfo.Text = ("%s%s\n%s"):format(here.spec.name, if num("Spec") > 0 then " ✓" else "", here.spec.desc)
+		specBtn.Text = if specCost then "Build\n" .. fmt(specCost) else "Built ✓"
+		setEnabled(specBtn, loaded and specCost ~= nil and cash >= specCost)
+		for i, s in WindConfig.SITES do
+			local row = siteRows[i]
+			row.info.Text = ("%s%s\n%s"):format(s.name, if s.land then " (onshore)" else "", s.region)
+			if s.id == here.id then
+				row.btn.Text = "You are here"
+			elseif unlocked[s.id] then
+				row.btn.Text = "Travel"
+			else
+				row.btn.Text = "Locked"
+			end
+			setEnabled(row.btn, loaded and unlocked[s.id] == true and s.id ~= here.id)
+		end
 
 		local techRaw = player:GetAttribute("Tech")
 		if techRaw ~= lastTechRaw then

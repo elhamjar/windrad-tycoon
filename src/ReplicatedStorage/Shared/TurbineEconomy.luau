@@ -10,6 +10,7 @@ local TurbineEconomy = {}
 
 export type UpgradeKind = "rotor" | "gen" | "tower" | "cable"
 	| "lep" | "kolk" | "cms" | "port" | "heli" | "wake" | "lidar" | "soft" | "tune" | "pv" | "bat" -- M6: WindConfig.EXTRAS
+	| "ely" | "area" -- M7
 -- Eine Turbine in Reparatur übergibt der Aufrufer als down = true.
 type Turbine = { cond: number, down: boolean, ins: boolean? }
 
@@ -136,33 +137,46 @@ function TurbineEconomy.batteryMwh(batLvl: number): number
 	return WindConfig.BAT_MWH[math.clamp(math.floor(batLvl), 0, #WindConfig.BAT_MWH - 1) + 1]
 end
 
--- Energiefluss eines Takts (Z. 1296–1320 ohne H₂): Laden bei billigem Preis, Netz bis zur Grenze,
--- Überschuss in die Batterie, Rest abgeregelt; Entladen bei teurem Preis in die freie Netzkapazität.
+-- Elektrolyseur: MW je Stufe (Stufe geklemmt).
+function TurbineEconomy.elyMw(elyLvl: number): number
+	return WindConfig.ELY_MW[math.clamp(math.floor(elyLvl), 0, #WindConfig.ELY_MW - 1) + 1]
+end
+
+-- Energiefluss eines Takts (Z. 1296–1320): H₂ zuerst, wenn er mehr bringt (h2First); Laden bei billigem Preis,
+-- Netz bis zur Grenze, Überschuss in die Batterie, dann in den Elektrolyseur, Rest abgeregelt; Entladen bei teurem
+-- Preis in die freie Netzkapazität.
 -- fixed = Festpreis (Liefervertrag): kein Handel nach Preis, nur Überschuss speichern und bei freiem Netz verkaufen
 -- (vermeidet den Nebenbug des Originals, Analyse 2.5c). MW, MWh; 1 MW über eine Spielstunde = 1 MWh.
--- Liefert (eingespeiste MW, neuer Ladestand).
+-- Liefert (eingespeiste MW, neuer Ladestand, MW in den Elektrolyseur, abgeregelte MW).
 function TurbineEconomy.flow(prod: number, cap: number, price: number, fixed: boolean, soc: number, batMax: number,
-	softLvl: number, dt: number): (number, number)
-	soc = math.clamp(soc, 0, batMax)
+	softLvl: number, dt: number, elyMw: number?, h2First: boolean?): (number, number, number, number)
+	soc = math.clamp(soc, 0, math.max(0, batMax))
+	local ely = math.max(0, elyMw or 0)
+	local toH2 = if h2First then math.min(prod, ely) else 0
+	local rest = prod - toH2
 	if dt <= 0 or batMax <= 0 then
-		return math.min(prod, cap), soc
+		local export = math.min(rest, cap)
+		local more = math.min(rest - export, ely - toH2)
+		return export, soc, toH2 + more, rest - export - more
 	end
 	local h = dt / WindConfig.HOUR_S
 	local rate = batMax / WindConfig.BAT_HOURS -- MW
 	local room = (batMax - soc) / (h * WindConfig.BAT_EFF) -- MW, die die Batterie in diesem Takt noch aufnimmt
 	local charge = 0
 	if not fixed and price < WindConfig.BAT_LOW + WindConfig.BAT_SOFT * softLvl then
-		charge = math.min(prod, rate, room)
+		charge = math.min(rest, rate, room)
 	end
-	local export = math.min(prod - charge, cap)
-	charge += math.max(0, math.min(prod - charge - export, rate - charge, room - charge))
+	local export = math.min(rest - charge, cap)
+	charge += math.max(0, math.min(rest - charge - export, rate - charge, room - charge))
 	soc += charge * h * WindConfig.BAT_EFF
+	local more = math.max(0, math.min(rest - charge - export, ely - toH2))
+	local curtailed = math.max(0, rest - charge - export - more)
 	if fixed or price > WindConfig.BAT_HIGH - WindConfig.BAT_SOFT * softLvl then
 		local out = math.max(0, math.min(rate, soc / h, cap - export))
 		export += out
 		soc -= out * h
 	end
-	return export, math.clamp(soc, 0, batMax)
+	return export, math.clamp(soc, 0, batMax), toH2 + more, curtailed
 end
 
 return TurbineEconomy

@@ -49,15 +49,15 @@ type QuestRule = {
 
 local QUESTS: { [string]: QuestRule } = {
 	build = {
-		get = function(d)
-			return #d.turbines
+		get = function(d) -- M7: Zähler statt Turbinenzahl, sonst zählte ein Standortwechsel als Bauen
+			return d.stats.built
 		end,
 		need = function(d)
 			return math.max(3, math.round(#d.turbines * 0.15))
 		end,
 		-- Port: der Plot ist gedeckelt, die Aufgabe muss noch Platz haben
 		ok = function(d, need)
-			return #d.turbines + need <= WindConfig.MAX_TURBINES
+			return #d.turbines + need <= Tech.maxTurbines(d)
 		end,
 	},
 	earn = {

@@ -14,7 +14,7 @@ local NAMES = {
 	"Notify", -- S2C: (text, kind) kurzer Hinweis
 	"BuyTurbines", -- C2S: (count) 1 oder 10
 	"Repair", -- C2S: () nächste Reparatur; Server wählt die Turbine
-	"BuyUpgrade", -- C2S: (kind) "rotor" | "gen" | "tower" | "cable" | Art aus WindConfig.EXTRAS (M6)
+	"BuyUpgrade", -- C2S: (kind) "rotor" | "gen" | "tower" | "cable" | Art aus WindConfig.EXTRAS (M6) | "spec" (M7)
 	"BuyShip", -- C2S: () ein weiteres Wartungsschiff
 	"ToggleContract", -- C2S: () Wartungsvertrag kaufen, danach an/pausieren
 	"ClaimQuest", -- C2S: (index) erledigte Tagesaufgabe 1..QUEST_COUNT abholen
@@ -22,10 +22,12 @@ local NAMES = {
 	"ToggleSaving", -- C2S: () Sparmodus an (Ziel = aktueller Kontostand) / aus
 	"StartResearch", -- C2S: (id) Forschung aus WindConfig.RESEARCH starten (ein Laborplatz)
 	"BuyPerk", -- C2S: (id) nächste Stufe eines Perks aus WindConfig.PERKS mit Know-how kaufen
-	"Repower", -- C2S: () Repowering (Prestige); der Client bestätigt vorher per zweitem Tippen
+	"Repower", -- C2S: (land) Repowering (Prestige); land = true: nächster Standort aus der Land-Reihe (M7). Client bestätigt per zweitem Tippen
 	"ToggleAutopilot", -- C2S: () Autopilot an/aus (braucht Perk auto)
 	"ToggleInsurance", -- C2S: () Versicherung an/aus (M6)
 	"SignPpa", -- C2S: (index, f) Stromliefervertrag 1..#PPA_KINDS aus dem aktuellen Angebot zum angezeigten Preis f abschließen (M6)
+	"Travel", -- C2S: (siteId) zu einem freigeschalteten Standort wechseln (M7): Teleport oder, ohne Place, im selben Server
+	"SellH2", -- C2S: () Wasserstoff aus dem Lager verkaufen (M7)
 }
 
 local Remotes = {}

@@ -93,7 +93,7 @@ do
 	local b = S.default()
 	b.money = 1e9
 	b.quests.list = {
-		{ kind = "build", base = 1, need = 3, reward = 1, claimed = false },
+		{ kind = "build", base = 0, need = 3, reward = 1, claimed = false }, -- M7: zählt stats.built
 		{ kind = "maint", base = 0, need = 1, reward = 1, claimed = false },
 	}
 	K.buy(b, 1)

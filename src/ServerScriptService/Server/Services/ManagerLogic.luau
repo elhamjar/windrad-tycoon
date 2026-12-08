@@ -36,26 +36,30 @@ function ManagerLogic.candidates(data: Data): { Candidate }
 	local v = WindConfig.TYPICAL_LOAD * WindConfig.EUR_PER_MWS * GoalsLogic.bonus(data)
 	local cap = Tech.gridMw(data, data.cable)
 	local e = n * mw * v
+	local room = Tech.maxTurbines(data)
 	local function level(name: string, kind: TurbineEconomy.UpgradeKind, gain: number)
-		local cost = TurbineEconomy.upgradeCost(kind, data[kind])
+		local cost = ParkLogic.upgradePrice(data, kind) -- Standort-Baukosten, nicht angebotene Ausbauten = nil
 		if cost and gain > 0 then
 			table.insert(out, { name = name, cost = cost, gain = gain, buy = function()
-				data[kind] += 1
+				(data :: any)[kind] += 1
 			end })
 		end
 	end
 	-- Netz bremst (fast) oder die nächste Turbine passt nicht mehr: der ganze Park hängt daran, Turbinen erst danach
 	-- (ohne die zweite Bedingung stünde der Bauleiter bei z. B. 6 × 30 MW an 200 MW für immer still)
-	if n * mw > cap * 0.9 or (n < WindConfig.MAX_TURBINES and (n + 1) * mw > cap) then
+	if n * mw > cap * 0.9 or (n < room and (n + 1) * mw > cap) then
 		level("Grid connection", "cable", e)
 	end
-	if n < WindConfig.MAX_TURBINES and (n + 1) * mw <= cap then
+	if n < room and (n + 1) * mw <= cap then
 		table.insert(out, { name = "Turbine", cost = TurbineEconomy.turbineCost(n, Tech.costGrowth(data), Tech.costMul(data)), gain = mw * v * (1 - PowerCurve.wakeLoss(n + 1, data.wake)),
 			buy = function()
 				table.insert(data.turbines, { cond = 100, down = false })
+				data.stats.built += 1
 			end })
+	elseif n >= room and room < WindConfig.MAX_TURBINES then
+		level("Land lease", "area", mw * v) -- an Land: Fläche voll, mehr Pacht macht die nächste Turbine möglich
 	end
-	local shipCost = TurbineEconomy.shipCost(data.ships)
+	local shipCost = ParkLogic.shipPrice(data)
 	if shipCost and n / data.ships > WindConfig.MGR_SHIP_LOAD then
 		table.insert(out, { name = "Maintenance ship", cost = shipCost, gain = e * 0.03, buy = function()
 			data.ships += 1
@@ -82,7 +86,7 @@ function ManagerLogic.bestBuild(data: Data): Candidate?
 end
 
 -- Guter Zeitpunkt für Wartung? Grund, "broken" (nur Nötiges) oder nil (gar nicht: Schiffe kämen nicht raus).
--- Mit Hubschrauber (M6) wird auch im Sturm gearbeitet, dann nur Nötiges.
+-- Mit Hubschrauber (M6) wird auch im Sturm gearbeitet, dann nur Nötiges. (M7: an Land gibt es keinen Hubschrauber)
 function ManagerLogic.repairMoment(ctx: Ctx, heli: boolean?): string?
 	if (ctx.storm or ctx.stormSoon) and not heli then
 		return nil

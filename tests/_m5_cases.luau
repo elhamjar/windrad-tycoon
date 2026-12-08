@@ -161,6 +161,7 @@ do
 	d.ach.t10 = true
 	d.daily = { day = 20000, streak = 4 }
 	d.quests = { day = 20000, list = { { kind = "build", base = 18, need = 3, reward = 9, claimed = false } } }
+	d.stats.built = 20 -- M7: Bau-Aufgabe zählt stats.built
 	local ok, _, gain = L.repower(d)
 	check("Repowering: +6 Punkte und Know-how", ok and gain == 6 and d.prestige == 6 and d.kh == 6)
 	check("Park, Geld, Ausbau zurück", d.money == 500 and d.earned == 0 and #d.turbines == 1 and d.gen == 0 and d.rotor == 0
@@ -168,8 +169,9 @@ do
 	check("Manager und Sparmodus zurück (ohne akad)", d.mgr.build == 0 and d.mgr.repair == 0 and not d.saving.on)
 	check("bleibt: Forschung samt laufender, Erfolge, Serie", T.has(d, "pitch") and d.research.cur.id == "drones"
 		and d.ach.t10 and d.daily.streak == 4)
-	check("Aufgaben-Fortschritt bleibt (2/3)", G.progress(d, d.quests.list[1]) == 2 and d.quests.list[1].base == -1)
-	check("negative Basis übersteht sanitize", S.sanitize(d).quests.list[1].base == -1)
+	check("Aufgaben-Fortschritt bleibt (2/3)", G.progress(d, d.quests.list[1]) == 2 and d.quests.list[1].base == 18)
+	check("negative Basis übersteht sanitize", S.sanitize({ version = S.VERSION, quests = { day = 1,
+		list = { { kind = "build", base = -1, need = 3, reward = 1, claimed = false } } } }).quests.list[1].base == -1)
 	check("Einnahmen +60 %", near(G.bonus(d), 1.02 * 1.6 * 1.05))
 	check("sofort nochmal: nichts", not (L.repower(d)) and d.prestige == 6)
 

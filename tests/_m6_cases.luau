@@ -203,6 +203,25 @@ do
 	local _, _, lapsed2 = K.tick(d, K.newRuntime(), env(0), 1)
 	check("zu wenig Geld: Schutz endet, kein Minus", lapsed2 and not d.insOn and d.money == 1)
 
+	-- Wartezeit: Einschalten → erst nach INS_WAIT_S versichert; Prämie läuft schon
+	local w = park(2, 1e6)
+	K.toggleInsurance(w)
+	check("Einschalten startet Wartezeit", w.insOn and w.insWait == C.INS_WAIT_S)
+	w.turbines[1].cond = 40
+	K.defect(w, K.newRuntime(), seq({ 0, 0 }))
+	check("Ausfall in der Wartezeit: nicht versichert", w.turbines[1].down and w.turbines[1].ins == nil)
+	K.tick(w, K.newRuntime(), env(0), C.INS_WAIT_S - 1)
+	check("Wartezeit läuft mit der Prämie ab", near(w.insWait, 1))
+	K.tick(w, K.newRuntime(), env(0), 2)
+	check("Wartezeit nicht unter 0", w.insWait == 0)
+	K.toggleInsurance(w)
+	K.toggleInsurance(w)
+	check("Aus und wieder an: Wartezeit neu", w.insWait == C.INS_WAIT_S)
+	check("sanitize: Wartezeit geklemmt, alter Stand mit Schutz wartet neu",
+		S.sanitize({ insOn = true, insWait = 999 }).insWait == C.INS_WAIT_S
+		and S.sanitize({ insOn = true }).insWait == C.INS_WAIT_S
+		and S.sanitize({ insOn = false, insWait = 30 }).insWait == 0)
+
 	local v = park(2, 1e6)
 	v.insOn = true
 	v.turbines[1].cond = 40
@@ -282,7 +301,7 @@ end
 
 -- Schema v6
 do
-	check("Schema Version 6", S.VERSION == 6)
+	check("Schema Version 6", S.VERSION >= 6)
 	local old = S.sanitize({ version = 5, money = 5, prestige = 2 })
 	check("v5-Stand: Standardwerte für M6", old.lep == 0 and old.bat == 0 and old.soc == 0 and not old.insOn
 		and old.ppa == nil and old.prestige == 2)

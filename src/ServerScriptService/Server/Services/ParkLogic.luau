@@ -38,6 +38,7 @@ export type Env = {
 	storm: boolean,
 	rng: Random?,
 	hour: number?, -- Spielstunde 0..24 für das Solarfeld (fehlt: keine Sonne)
+	h2Price: number?, -- M7: cr je kg (fehlt: Mittelwert)
 }
 
 type Turbine = WindSchema.Turbine
@@ -48,10 +49,10 @@ local function jobPrice(t: Turbine, maintMw: number): number
 	return if t.down and t.ins then math.ceil(cost * WindConfig.INS_PAY) else cost
 end
 
--- Turbine fällt aus; mit aktiver Versicherung ist der Schaden gedeckt.
+-- Turbine fällt aus; mit aktiver Versicherung (Wartezeit vorbei) ist der Schaden gedeckt.
 local function breakDown(data: Data, t: Turbine)
 	t.down = true
-	t.ins = if data.insOn then true else nil
+	t.ins = if data.insOn and data.insWait <= 0 then true else nil
 end
 
 local ParkLogic = {}
@@ -70,7 +71,7 @@ end
 
 -- Wie viele Turbinen ein Kauf von `count` bringt (×10 kauft nur, was noch Platz hat) und was er kostet.
 function ParkLogic.buyQuote(data: Data, count: number): (number, number)
-	local n = math.min(count, WindConfig.MAX_TURBINES - #data.turbines)
+	local n = math.min(count, Tech.maxTurbines(data) - #data.turbines)
 	if n <= 0 then
 		return 0, 0
 	end
@@ -88,6 +89,7 @@ function ParkLogic.buy(data: Data, count: number): (boolean, string)
 	for _ = 1, n do
 		table.insert(data.turbines, { cond = 100, down = false })
 	end
+	data.stats.built += n
 	advanceTutorial(data, 0)
 	return true, ""
 end
@@ -140,21 +142,56 @@ function ParkLogic.repair(data: Data, rt: Runtime): (boolean, string)
 	return true, ""
 end
 
-function ParkLogic.upgrade(data: Data, kind: TurbineEconomy.UpgradeKind): (boolean, string)
-	local cost = TurbineEconomy.upgradeCost(kind, data[kind])
+local PARK_KIND: { [string]: boolean } = {}
+for _, key in WindConfig.PARK_FIELDS do
+	PARK_KIND[key] = true
+end
+
+-- M7: an diesem Standort kaufbar? (Hubschrauber/Kolkschutz nur auf See, Pacht nur an Land)
+function ParkLogic.offered(data: Data, kind: string): boolean
+	local land = Tech.site(data).land
+	return not (land and WindConfig.SEA_ONLY[kind]) and not (not land and WindConfig.LAND_ONLY[kind])
+end
+
+-- Preis der nächsten Stufe am aktuellen Standort; nil = nicht kaufbar (Höchststufe oder nicht angeboten).
+-- kind "spec": Spezialisierung des Standorts (eine Stufe). Ausbauten je Park × Baukosten des Standorts (Pacht × areaMul).
+function ParkLogic.upgradePrice(data: Data, kind: string): number?
+	if kind == "spec" then
+		return if data.spec == 0 then Tech.site(data).spec.cost else nil
+	elseif not TurbineEconomy.isUpgradeKind(kind) or not ParkLogic.offered(data, kind) then
+		return nil
+	end
+	local cost = TurbineEconomy.upgradeCost(kind :: TurbineEconomy.UpgradeKind, (data :: any)[kind])
+	if cost and PARK_KIND[kind] then
+		cost = math.round(cost * Tech.buildMul(data) * (if kind == "area" then Tech.site(data).areaMul or 1 else 1))
+	end
+	return cost
+end
+
+function ParkLogic.upgrade(data: Data, kind: string): (boolean, string)
+	if kind ~= "spec" and TurbineEconomy.isUpgradeKind(kind) and not ParkLogic.offered(data, kind) then
+		return false, "Not available at this site."
+	end
+	local cost = ParkLogic.upgradePrice(data, kind)
 	if cost == nil then
 		return false, "Already at max level."
 	elseif data.money < cost then
 		return false, "Not enough money."
 	end
-	data.money -= cost
-	data[kind] += 1
+	data.money -= cost;
+	(data :: any)[kind] += 1
 	advanceTutorial(data, 2)
 	return true, ""
 end
 
-function ParkLogic.buyShip(data: Data): (boolean, string)
+-- M7: Schiffe (an Land Servicewagen) × Baukosten des Standorts
+function ParkLogic.shipPrice(data: Data): number?
 	local cost = TurbineEconomy.shipCost(data.ships)
+	return cost and math.round(cost * Tech.buildMul(data))
+end
+
+function ParkLogic.buyShip(data: Data): (boolean, string)
+	local cost = ParkLogic.shipPrice(data)
 	if cost == nil then
 		return false, "You already have the maximum number of ships."
 	elseif data.money < cost then
@@ -178,9 +215,10 @@ function ParkLogic.toggleContract(data: Data): (boolean, string)
 	return true, ""
 end
 
--- M6: Versicherung an/aus (kein Kaufpreis, nur laufende Prämie).
+-- M6: Versicherung an/aus (kein Kaufpreis, nur laufende Prämie). Einschalten startet die Wartezeit neu.
 function ParkLogic.toggleInsurance(data: Data): (boolean, string)
 	data.insOn = not data.insOn
+	data.insWait = if data.insOn then WindConfig.INS_WAIT_S else 0
 	return true, ""
 end
 
@@ -294,10 +332,41 @@ function ParkLogic.offline(data: Data, now: number): (number, number)
 		return 0, 0
 	end
 	local secs = math.min(away, WindConfig.OFFLINE_MAX_S)
-	local gain = math.floor(data.avgEps * secs * WindConfig.OFFLINE_RATE)
+	local gain = math.floor((data.avgEps + ParkLogic.awaySum(data)) * secs * WindConfig.OFFLINE_RATE)
 	data.money += gain
 	data.earned += gain
 	return gain, secs
+end
+
+-- M7: Summe der Durchschnittseinnahmen der Parks an anderen Standorten (je s, ohne Abschlag)
+function ParkLogic.awaySum(data: Data): number
+	local sum = 0
+	for _, park in data.parks do
+		sum += park.avgEps or 0
+	end
+	return sum
+end
+
+-- M7: Parks an anderen Standorten laufen mit ihrem Durchschnitt × AWAY_RATE weiter (ohne Verschleiß und Ereignisse).
+-- Liefert den Ertrag je s.
+function ParkLogic.awayTick(data: Data, dt: number): number
+	local eps = ParkLogic.awaySum(data) * WindConfig.AWAY_RATE
+	data.money += eps * dt
+	data.earned += eps * dt
+	return eps
+end
+
+-- M7: Wasserstoff verkaufen (alles, zum aktuellen Preis × Einnahmen-Faktor).
+function ParkLogic.sellH2(data: Data, price: number): (boolean, string, number)
+	local kg = math.floor(data.h2)
+	if kg <= 0 then
+		return false, "No hydrogen in storage.", 0
+	end
+	local gain = math.floor(kg * price * GoalsLogic.bonus(data))
+	data.h2 -= kg
+	data.money += gain
+	data.earned += gain
+	return true, "", gain
 end
 
 -- Für WindSchema.forSave: alle bezahlten Aufträge (wartend oder in Arbeit).
@@ -352,8 +421,9 @@ function ParkLogic.tick(data: Data, rt: Runtime, env: Env, dt: number): (number,
 		local premium = ParkLogic.insPremium(data) * dt
 		if data.money >= premium then
 			data.money -= premium
+			data.insWait = math.max(0, data.insWait - dt)
 		else
-			data.insOn, lapsed = false, true
+			data.insOn, data.insWait, lapsed = false, 0, true
 		end
 	end
 
@@ -385,24 +455,31 @@ function ParkLogic.tick(data: Data, rt: Runtime, env: Env, dt: number): (number,
 		end
 	end
 
-	local pf = PowerCurve.turbinePf(env.wind, data.rotor, data.tower, Tech.cutOut(data))
+	local pf = PowerCurve.turbinePf(env.wind, data.rotor, data.tower, Tech.cutOut(data), Tech.cutIn(data), Tech.ratedShift(data))
 	local view = table.clone(data.turbines)
 	for i, job in rt.jobs do
 		if job.active then
 			view[i] = { cond = 0, down = true } -- in Arbeit: steht
 		end
 	end
-	-- Erzeugung (Turbinen + Solar) → Batterie/Netz; mit Liefervertrag Festpreis statt Tagespreis
-	local prod = TurbineEconomy.parkMw(view, mw, pf, data.wake) * Tech.outMul(data)
+	-- Erzeugung (Turbinen + Solar) → H₂/Batterie/Netz; mit Liefervertrag Festpreis statt Tagespreis
+	local prod = TurbineEconomy.parkMw(view, mw, pf, data.wake) * Tech.outMul(data, env.hour)
 		+ TurbineEconomy.solarMw(data.pv, env.hour or 0, env.storm)
 	local ppa = data.ppa
 	local sellPrice = if ppa then ppa.f else env.price
 	local cap = Tech.gridMw(data, data.cable)
 	rt.gridFull = prod > cap
-	local export, soc = TurbineEconomy.flow(prod, cap, sellPrice, ppa ~= nil, data.soc,
-		Tech.batteryMwh(data), data.soft, dt)
+	local saleMul = Tech.saleMul(data, env.hour)
+	local h2PerMwh = Tech.h2PerMwh(data)
+	-- H₂ zuerst, wenn eine MWh als Wasserstoff mehr bringt als im Netz (Bonus wirkt auf beides)
+	local h2First = h2PerMwh * (env.h2Price or WindConfig.H2_PRICE.mid)
+		> WindConfig.EUR_PER_MWS * WindConfig.HOUR_S * sellPrice * saleMul
+	local export, soc, toH2, curtailed = TurbineEconomy.flow(prod, cap, sellPrice, ppa ~= nil, data.soc,
+		Tech.batteryMwh(data), data.soft, dt, TurbineEconomy.elyMw(data.ely), h2First)
 	data.soc = soc
-	local perSecond = export * WindConfig.EUR_PER_MWS * sellPrice * Tech.saleMul(data) * GoalsLogic.bonus(data)
+	data.h2 = math.min(WindConfig.MAX_H2, data.h2 + toH2 * dt / WindConfig.HOUR_S * h2PerMwh)
+	local paid = export + curtailed * Tech.curtailPay(data) -- Pumpspeicher bezahlt Abgeregeltes anteilig
+	local perSecond = paid * WindConfig.EUR_PER_MWS * sellPrice * saleMul * GoalsLogic.bonus(data)
 	data.money += perSecond * dt
 	data.earned += perSecond * dt
 
@@ -410,13 +487,15 @@ function ParkLogic.tick(data: Data, rt: Runtime, env: Env, dt: number): (number,
 	local rng = env.rng
 	local storm = env.storm and rng ~= nil
 	local wearMul = Tech.wearMul(data)
+	local stormWear = WindConfig.STORM_WEAR * wearMul * Tech.stormWearMul(data)
+	local stormBreak = WindConfig.STORM_BREAK * Tech.stormBreakMul(data)
 	for i, t in data.turbines do
 		local job = rt.jobs[i]
 		if not t.down and not (job and job.active) then
 			t.cond = TurbineEconomy.wear(t.cond, pf * wearMul, dt)
 			if storm then
-				t.cond = math.max(0, t.cond - dt * WindConfig.STORM_WEAR * wearMul)
-				if (rng :: Random):NextNumber() < dt * WindConfig.STORM_BREAK * (1.1 - t.cond / 100) then
+				t.cond = math.max(0, t.cond - dt * stormWear)
+				if (rng :: Random):NextNumber() < dt * stormBreak * (1.1 - t.cond / 100) then
 					breakDown(data, t)
 					table.insert(broken, i)
 				end
@@ -457,6 +536,44 @@ function ParkLogic.tick(data: Data, rt: Runtime, env: Env, dt: number): (number,
 		end
 	end
 	return perSecond, broken, lapsed
+end
+
+-- M7: Standort wechseln (Entscheidung 1). Nicht, solange Aufträge laufen oder warten (sonst wären bezahlte Reparaturen
+-- durch Hin- und Herreisen sofort fertig). Der aktuelle Park wird abgelegt, der Park am Ziel geholt oder neu angelegt
+-- (eine Turbine, Netz nach Perk netz). Prüft Freischaltung; der Aufrufer baut danach Laufzeit und Modelle neu.
+function ParkLogic.canLeave(data: Data, rt: Runtime, siteId: string): (boolean, string)
+	if Tech.SITES[siteId] == nil then
+		return false, "Unknown site."
+	elseif not data.sites[siteId] then
+		return false, "This site is not unlocked yet."
+	elseif data.site == siteId then
+		return false, "You are already here."
+	elseif next(rt.jobs) ~= nil then
+		return false, "Your crews are still working. Travel when the repairs are done."
+	end
+	return true, ""
+end
+
+function ParkLogic.enterSite(data: Data, rt: Runtime, siteId: string): (boolean, string)
+	local ok, message = ParkLogic.canLeave(data, rt, siteId)
+	if not ok then
+		return false, message
+	end
+	data.parks[data.site] = WindSchema.parkOf(data)
+	local park = data.parks[siteId] or WindSchema.parkOf(ParkLogic.freshPark(data))
+	data.parks[siteId] = nil
+	for _, key in WindConfig.PARK_FIELDS do
+		(data :: any)[key] = park[key]
+	end
+	data.site = siteId
+	return true, ""
+end
+
+-- M7: neuer Park (eine Turbine; Netzanschluss nach Perk netz, Pacht 0)
+function ParkLogic.freshPark(data: Data): Data
+	local fresh = WindSchema.default()
+	fresh.cable = math.min(Tech.PERKS.netz.value * Tech.perk(data, "netz"), #WindConfig.CABLE_COST)
+	return fresh
 end
 
 -- Schiffe stehen im Sturm still (ohne Hubschrauber)?

@@ -80,7 +80,7 @@ end
 
 -- Weiches, helles Tageslicht, leichter Dunst über dem Meer; ShadowMap, damit es auch auf Handys läuft.
 local function buildLighting()
-	Lighting.Technology = Enum.Technology.ShadowMap
+	-- Technology ist für Skripte gesperrt: steht in default.project.json (Lighting.$properties)
 	Lighting.ClockTime = 14
 	Lighting.GeographicLatitude = 45
 	Lighting.Brightness = 2.4

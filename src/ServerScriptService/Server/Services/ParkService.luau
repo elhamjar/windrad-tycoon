@@ -735,9 +735,26 @@ function ParkService.init()
 		local last = os.clock()
 		local weathers: { [string]: WeatherService.Weather } = {}
 		local rng = WeatherService.rng()
+		-- M9: Taktdauer messen (Lasttest); Studio meldet jede Minute, live nur Ausreißer über TICK_WARN_MS
+		local studio = RunService:IsStudio()
+		local statSum, statMax, statN, statAt = 0, 0, 0, os.clock()
 		while true do
 			task.wait(1 / WindConfig.TICK_HZ)
 			local now = os.clock()
+			if now - statAt >= 60 and statN > 0 then
+				local count = 0
+				for _ in parks do
+					count += 1
+				end
+				local line = ("[ParkService] Takt: %d Parks, Schnitt %.2f ms, max %.2f ms"):format(count, statSum / statN * 1000,
+					statMax * 1000)
+				if statMax * 1000 > WindConfig.TICK_WARN_MS then
+					warn(line)
+				elseif studio then
+					print(line)
+				end
+				statSum, statMax, statN, statAt = 0, 0, 0, now
+			end
 			local dt = math.min(now - last, 1) -- Server-Hänger nicht nachholen
 			last = now
 			local sites: { [string]: boolean } = {}
@@ -818,6 +835,10 @@ function ParkService.init()
 					warn(("[ParkService] Takt-Fehler bei %s: %s"):format(player.Name, tostring(err)))
 				end
 			end
+			local took = os.clock() - now
+			statSum += took
+			statMax = math.max(statMax, took)
+			statN += 1
 		end
 	end)
 end

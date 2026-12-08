@@ -119,6 +119,7 @@ WindConfig.AVG_TAU_S = 600 -- gleitender Durchschnitt der Einnahmen (Zeitkonstan
 
 -- M1: Server-Takt und Welt (keine Balancing-Werte des Originals)
 WindConfig.TICK_HZ = 4 -- Ertrag, Verschleiß, Reparatur, Wind
+WindConfig.TICK_WARN_MS = 25 -- M9: live warnen, wenn ein Servertakt (alle Parks) länger dauert
 WindConfig.PLOT_COUNT = 8 -- = Max Players
 WindConfig.PLOT_PITCH = 230 -- Abstand der Plots entlang der Küste (studs)
 WindConfig.GRID_COLS = 8 -- Turbinen je Reihe; GRID_COLS · GRID_ROWS = MAX_TURBINES

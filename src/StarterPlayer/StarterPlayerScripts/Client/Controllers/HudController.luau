@@ -17,6 +17,7 @@ local GuiService = game:GetService("GuiService")
 local HttpService = game:GetService("HttpService")
 local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
@@ -1162,8 +1163,19 @@ function HudController.start()
 		end
 	end
 
-	player.AttributeChanged:Connect(render)
-	Workspace.AttributeChanged:Connect(render) -- Wind, Hour, Price, Event, Forecast …
+	-- M9: ein Servertakt ändert ~10 Attribute; höchstens ein Render je Frame statt einem je Attribut (Handys)
+	local dirty = false
+	local function markDirty()
+		dirty = true
+	end
+	player.AttributeChanged:Connect(markDirty)
+	Workspace.AttributeChanged:Connect(markDirty) -- Wind, Hour, Price, Event, Forecast …
+	RunService.Heartbeat:Connect(function()
+		if dirty then
+			dirty = false
+			render()
+		end
+	end)
 	render()
 	-- Forschungs-Countdown und Repower-Bestätigung (6 s) laufen auch ohne Attributänderung weiter
 	task.spawn(function()

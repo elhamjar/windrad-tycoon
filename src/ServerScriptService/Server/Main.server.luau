@@ -19,4 +19,15 @@ DataService.init()
 ParkService.init()
 PlotService.init(plots)
 
-print("[WindradTycoon] Server bereit – M1 Heimatpark")
+print("[WindradTycoon] Server bereit")
+
+-- M9: Prüfliste vor der Veröffentlichung, nur in Studio
+if game:GetService("RunService"):IsStudio() then
+	local ReleaseCheck = require(Services.ReleaseCheck)
+	local okHttp, http = pcall(function()
+		return game:GetService("HttpService").HttpEnabled
+	end)
+	for _, issue in ReleaseCheck.issues({ maxPlayers = game:GetService("Players").MaxPlayers, httpEnabled = okHttp and http or nil }) do
+		warn("[Release check] " .. issue)
+	end
+end

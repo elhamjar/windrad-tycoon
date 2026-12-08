@@ -112,6 +112,7 @@ function TechLogic.repower(data: Data, land: boolean?): (boolean, string, number
 		data.prestige = math.min(data.prestige + gain, WindConfig.MAX_PRESTIGE)
 		data.kh += gain
 		data.money = WindConfig.START_CAP[Tech.perk(data, "cap") + 1]
+		data.lifetime = math.min(data.lifetime + data.earned, 1e15) -- M8: Rangliste
 		data.earned = 0
 		data.avgEps = 0
 		data.turbines = fresh.turbines

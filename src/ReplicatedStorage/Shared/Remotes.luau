@@ -28,6 +28,8 @@ local NAMES = {
 	"SignPpa", -- C2S: (index, f) Stromliefervertrag 1..#PPA_KINDS aus dem aktuellen Angebot zum angezeigten Preis f abschließen (M6)
 	"Travel", -- C2S: (siteId) zu einem freigeschalteten Standort wechseln (M7): Teleport oder, ohne Place, im selben Server
 	"SellH2", -- C2S: () Wasserstoff aus dem Lager verkaufen (M7)
+	"SetSkin", -- C2S: (id) Lackierung aus WindConfig.SKINS wählen (M8, nur freigeschaltete)
+	"OpenDoor", -- C2S: () nächstes Adventstürchen öffnen (M8)
 }
 
 local Remotes = {}

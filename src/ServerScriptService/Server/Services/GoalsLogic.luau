@@ -106,6 +106,7 @@ local ACH: { AchRule } = {
 		end,
 	},
 	{ id = "quest", name = "Hard-working", test = function(d) return d.stats.quests >= 10 end },
+	{ id = "advent", name = "Advent fan", test = function(d) return d.advent.n >= WindConfig.ADVENT_ACH end }, -- M8
 }
 
 GoalsLogic.ACH_TOTAL = #ACH
@@ -210,6 +211,70 @@ function GoalsLogic.catchGull(data: Data): number
 	data.money += reward
 	data.stats.gulls += 1
 	return reward
+end
+
+-- M8: Adventskalender. Tag im Dezember nach UTC (1..24, sonst 0) und Jahr.
+function GoalsLogic.adventDay(now: number): (number, number)
+	local t = os.date("!*t", now) :: any
+	return if t.month == 12 then math.min(t.day, 24) else 0, t.year
+end
+
+-- Nächstes Türchen öffnen (der Reihe nach, verpasste zuerst). Liefert (ok, Meldung, Türchen, Geschenk).
+-- Geschenk nur in money (wie Tagesbonus), Türchen 24 ×ADVENT_LAST_MUL und +ADVENT_LAST_KH Know-how.
+function GoalsLogic.openDoor(data: Data, now: number): (boolean, string, number, number)
+	local day, year = GoalsLogic.adventDay(now)
+	if day == 0 then
+		return false, "The advent calendar opens on December 1.", 0, 0
+	end
+	if data.advent.y ~= year then
+		data.advent = { y = year, n = 0 }
+	end
+	if data.advent.n >= day then
+		return false, "Come back tomorrow for the next door.", 0, 0
+	end
+	data.advent.n += 1
+	local door = data.advent.n
+	local gift = math.round(math.max(WindConfig.ADVENT_MIN, GoalsLogic.typicalEps(data) * WindConfig.ADVENT_S)
+		* (if door == 24 then WindConfig.ADVENT_LAST_MUL else 1))
+	data.money += gift
+	if door == 24 then
+		data.kh += WindConfig.ADVENT_LAST_KH
+	end
+	return true, "", door, gift
+end
+
+-- Türchen, die jetzt geöffnet werden können (HUD); 0 außerhalb des Dezembers.
+function GoalsLogic.doorsReady(data: Data, now: number): number
+	local day, year = GoalsLogic.adventDay(now)
+	return if day == 0 then 0 elseif data.advent.y ~= year then day else math.max(0, day - data.advent.n)
+end
+
+-- M8: Lackierung freigeschaltet? hasPass: Gamepass SKIN_PASS_ID gehört dem Spieler (zählt nur bei ID ≠ 0).
+function GoalsLogic.skinOk(data: Data, skin: WindConfig.Skin, hasPass: boolean): boolean
+	local need = skin.need
+	if need == "" then
+		return true
+	elseif need == "prestige" then
+		return data.prestige >= 1
+	elseif need == "pass" then
+		return hasPass and WindConfig.SKIN_PASS_ID ~= 0
+	end
+	return data.ach[string.sub(need, 5)] == true -- "ach:<id>"
+end
+
+-- Gewählte Lackierung oder Classic, wenn sie (gerade) nicht freigeschaltet ist; die Wahl selbst bleibt gespeichert.
+function GoalsLogic.skinOf(data: Data, hasPass: boolean): WindConfig.Skin
+	for _, skin in WindConfig.SKINS do
+		if skin.id == data.skin and GoalsLogic.skinOk(data, skin, hasPass) then
+			return skin
+		end
+	end
+	return WindConfig.SKINS[1]
+end
+
+-- M8: Wert für die Rangliste: gesamter Stromerlös über alle Durchgänge
+function GoalsLogic.worth(data: Data): number
+	return math.floor(data.lifetime + data.earned)
 end
 
 -- Für das HUD (Player-Attribut „Quests“ als JSON).

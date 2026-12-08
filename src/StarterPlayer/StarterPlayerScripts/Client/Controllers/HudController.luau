@@ -15,6 +15,7 @@
 
 local GuiService = game:GetService("GuiService")
 local HttpService = game:GetService("HttpService")
+local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
@@ -423,6 +424,19 @@ function HudController.start()
 		claim.Position = UDim2.fromScale(1, 0)
 		questRows[i] = { row = row, info = info, claim = claim }
 	end
+	-- M8: Adventskalender (nur im Dezember sichtbar)
+	local adventRow = Instance.new("Frame")
+	adventRow.LayoutOrder = 4
+	adventRow.Size = UDim2.new(1, -10, 0, TOUCH)
+	adventRow.BackgroundTransparency = 1
+	adventRow.Parent = questScroller
+	local adventInfo = label(adventRow, UDim2.new(1, -130, 1, 0), 16)
+	adventInfo.TextWrapped = true
+	local adventBtn = button(adventRow, 120, function()
+		Remotes.event("OpenDoor"):FireServer()
+	end)
+	adventBtn.AnchorPoint = Vector2.new(1, 0)
+	adventBtn.Position = UDim2.fromScale(1, 0)
 
 	-- M4: Manager-Panel (gleiche Lage wie das Aufgaben-Panel, setzt layout()); Zeilen Bauleiter, Werkstatt, Sparmodus, Status
 	local managerPanel = panel(gui)
@@ -527,6 +541,22 @@ function HudController.start()
 	local siteById: { [string]: WindConfig.Site } = {}
 	for _, s in WindConfig.SITES do
 		siteById[s.id] = s
+	end
+	-- M8: Lackierungen; Pass-Kauf zeigt Roblox selbst an (PromptGamePassPurchase), der Server prüft den Besitz
+	companyLabel(18).Text = "Paint"
+	local passRow, passInfo, passBtn = companyRow(function()
+		local id = num("PassId")
+		if id > 0 then
+			MarketplaceService:PromptGamePassPurchase(player, id)
+		end
+	end)
+	passInfo.Text = "Paint Shop pass: four extra paint jobs for all your turbines. Looks only, no advantage."
+	local skinRows: { { row: Frame, info: TextLabel, btn: TextButton } } = {}
+	for _, skin in WindConfig.SKINS do
+		local skinRow, info, btn = companyRow(function()
+			Remotes.event("SetSkin"):FireServer(skin.id)
+		end)
+		table.insert(skinRows, { row = skinRow, info = info, btn = btn })
 	end
 	companyLabel(18).Text = "Research"
 	local researchRows: { { info: TextLabel, btn: TextButton } } = {}
@@ -703,13 +733,16 @@ function HudController.start()
 			bottom = if compact then height - JUMP_CLEARANCE - barH - 8 else height - TOUCH - 40
 		end
 		-- Company füllt die ganze verfügbare Höhe und scrollt
-		for p, h in { [questPanel] = questH, [managerPanel] = managerH, [companyPanel] = math.huge } do
+		-- M8: im Dezember eine Zeile mehr für den Adventskalender
+		local adventH = if player:GetAttribute("AdventOn") == true then TOUCH + 8 else 0
+		for p, h in { [questPanel] = questH + adventH, [managerPanel] = managerH, [companyPanel] = math.huge } do
 			p.AnchorPoint = Vector2.new(0, 0)
 			p.Position = UDim2.fromOffset(x, top)
 			p.Size = UDim2.fromOffset(panelW2, math.max(TOUCH + 16, math.min(h, bottom - top)))
 		end
 	end
 	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout)
+	player:GetAttributeChangedSignal("AdventOn"):Connect(layout)
 	stats:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout) -- Wetter-/Schiffszeile ändern die Höhe
 	layout()
 
@@ -934,7 +967,16 @@ function HudController.start()
 				end
 			end
 		end
-		noQuests.Visible = #quests == 0
+		local doors = math.floor(num("AdventReady"))
+		adventRow.Visible = player:GetAttribute("AdventOn") == true
+		adventInfo.Text = ("Advent calendar: %d/24 doors open%s"):format(math.floor(num("AdventOpen")),
+			if doors > 1 then (" · %d waiting"):format(doors) else "")
+		adventBtn.Text = if doors > 0 then "Open door" else "Tomorrow"
+		setEnabled(adventBtn, loaded and doors > 0)
+		if adventRow.Visible and doors > 0 then
+			ready += 1
+		end
+		noQuests.Visible = #quests == 0 and not adventRow.Visible
 		badge.Text = tostring(ready)
 		badge.Visible = ready > 0
 
@@ -1035,6 +1077,33 @@ function HudController.start()
 				row.btn.Text = "Locked"
 			end
 			setEnabled(row.btn, loaded and unlocked[s.id] == true and s.id ~= here.id)
+		end
+
+		-- M8: Lackierungen (SkinOk: JSON-Liste freigeschalteter IDs; Skin: gewählte, wirksame Lackierung)
+		local hasPass = player:GetAttribute("HasPass") == true
+		passRow.Visible = num("PassId") > 0 and not hasPass
+		passBtn.Text = "Get pass"
+		setEnabled(passBtn, loaded)
+		local skinOk: { [string]: boolean } = {}
+		local okRaw = player:GetAttribute("SkinOk")
+		if type(okRaw) == "string" then
+			local ok, ids = pcall(HttpService.JSONDecode, HttpService, okRaw)
+			if ok and type(ids) == "table" then
+				for _, id in ids do
+					if type(id) == "string" then
+						skinOk[id] = true
+					end
+				end
+			end
+		end
+		local curSkin = player:GetAttribute("Skin")
+		for i, skin in WindConfig.SKINS do
+			local row = skinRows[i]
+			local passSkin = skin.need == "pass"
+			row.row.Visible = not passSkin or num("PassId") > 0 -- ohne angelegten Pass keine Pass-Lackierungen
+			row.info.Text = if skinOk[skin.id] or skin.how == "" then skin.name else ("%s\nUnlock: %s"):format(skin.name, skin.how)
+			row.btn.Text = if curSkin == skin.id then "In use ✓" elseif skinOk[skin.id] then "Use" else "Locked"
+			setEnabled(row.btn, loaded and skinOk[skin.id] == true and curSkin ~= skin.id)
 		end
 
 		local techRaw = player:GetAttribute("Tech")

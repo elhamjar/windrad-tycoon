@@ -7,6 +7,7 @@
 
 local AnalyticsService = game:GetService("AnalyticsService")
 local HttpService = game:GetService("HttpService") -- nur JSONEncode, braucht kein HttpEnabled
+local MarketplaceService = game:GetService("MarketplaceService")
 local RunService = game:GetService("RunService")
 local TeleportService = game:GetService("TeleportService")
 local Workspace = game:GetService("Workspace")
@@ -21,6 +22,7 @@ local TurbineEconomy = require(Shared.TurbineEconomy)
 local DataService = require(script.Parent.DataService)
 local GoalsLogic = require(script.Parent.GoalsLogic)
 local GullService = require(script.Parent.GullService)
+local LeaderboardService = require(script.Parent.LeaderboardService)
 local ManagerLogic = require(script.Parent.ManagerLogic)
 local ParkLogic = require(script.Parent.ParkLogic)
 local PlotService = require(script.Parent.PlotService)
@@ -47,6 +49,7 @@ type Park = {
 	event: string, -- M7: laufendes Ereignis am Standort ("" = keins)
 	eventLeft: number,
 	away: number, -- M7: Ertrag je s der Parks an anderen Standorten
+	pass: boolean, -- M8: Gamepass SKIN_PASS_ID gehört dem Spieler (geprüft beim Laden und nach dem Kauf)
 }
 
 local ParkService = {}
@@ -84,6 +87,7 @@ local function syncModels(park: Park)
 		return
 	end
 	local pad = park.plot.PrimaryPart :: BasePart
+	local skin = GoalsLogic.skinOf(park.data, park.pass)
 	for i, t in park.data.turbines do
 		local model: Model? = park.models[i]
 		if not model or model.Parent ~= folder then
@@ -93,6 +97,7 @@ local function syncModels(park: Park)
 		end
 		local job = park.rt.jobs[i]
 		TurbineBuilder.setStatus(model :: Model, t.cond, t.down, job ~= nil and job.active)
+		TurbineBuilder.paint(model :: Model, skin)
 	end
 end
 
@@ -220,6 +225,22 @@ local function publish(player: Player, park: Park)
 	setAttr(player, "H2", math.floor(data.h2))
 	setAttr(player, "ElyMw", TurbineEconomy.elyMw(data.ely))
 	setAttr(player, "AwayIncome", math.round(park.away * 10) / 10)
+	-- M8: Lackierungen, Adventskalender, Rangliste
+	setAttr(player, "Skin", GoalsLogic.skinOf(data, park.pass).id)
+	local skinOk = {}
+	for _, skin in WindConfig.SKINS do
+		if GoalsLogic.skinOk(data, skin, park.pass) then
+			table.insert(skinOk, skin.id)
+		end
+	end
+	setAttr(player, "SkinOk", HttpService:JSONEncode(skinOk))
+	setAttr(player, "PassId", WindConfig.SKIN_PASS_ID)
+	setAttr(player, "HasPass", park.pass)
+	local adventDay, adventYear = GoalsLogic.adventDay(now)
+	setAttr(player, "AdventOn", adventDay > 0)
+	setAttr(player, "AdventOpen", if data.advent.y == adventYear then data.advent.n else 0)
+	setAttr(player, "AdventReady", GoalsLogic.doorsReady(data, now))
+	setAttr(player, "Worth", GoalsLogic.worth(data))
 end
 
 -- Sitzungsdaten für den Soft-Launch (Abnahme M5); Analytics darf das Spiel nie stören.
@@ -320,8 +341,20 @@ local function onAssigned(player: Player, plot: Model)
 		event = "",
 		eventLeft = 0,
 		away = 0,
+		pass = false,
 	}
 	parks[player] = park
+	if WindConfig.SKIN_PASS_ID ~= 0 then
+		task.spawn(function()
+			local ok, owns = pcall(function()
+				return MarketplaceService:UserOwnsGamePassAsync(player.UserId, WindConfig.SKIN_PASS_ID)
+			end)
+			if ok and owns and parks[player] == park then
+				park.pass = true
+				refresh(player, park)
+			end
+		end)
+	end
 	local gain, secs = ParkLogic.offline(data, os.time())
 	-- M7: auf dem Server eines Standorts spielt man dessen Park (nach Teleport); nicht freigeschaltet: eigener Standort
 	if SERVER_SITE and data.site ~= SERVER_SITE then
@@ -456,6 +489,71 @@ function ParkService.init()
 			Remotes.event("Notify"):FireClient(player, ("Hydrogen sold: +%d cr"):format(gain), "success")
 		end
 		reply(player, ok, message)
+	end)
+
+	-- M8: Lackierung wählen (nur freigeschaltete; Optik, keine Wirkung aufs Spiel)
+	local skinLimiter = RateLimiter.new(4, 2)
+	Remotes.event("SetSkin").OnServerEvent:Connect(function(player: Player, id: unknown)
+		if not skinLimiter:allow(player) then
+			return
+		end
+		if type(id) ~= "string" then
+			return
+		end
+		local park = parks[player]
+		if not park then
+			return
+		end
+		for _, skin in WindConfig.SKINS do
+			if skin.id == id then
+				if not GoalsLogic.skinOk(park.data, skin, park.pass) then
+					reply(player, false, ("%s is locked: %s."):format(skin.name, skin.how))
+					return
+				end
+				park.data.skin = skin.id
+				reply(player, true, "")
+				return
+			end
+		end
+	end)
+
+	-- M8: Gamepass gekauft (der Kauf läuft über Roblox; Pass-Besitz ist dauerhaft, kein ProcessReceipt nötig)
+	MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player: Player, passId: number, purchased: boolean)
+		local park = parks[player]
+		if purchased and passId == WindConfig.SKIN_PASS_ID and WindConfig.SKIN_PASS_ID ~= 0 and park then
+			park.pass = true
+			refresh(player, park)
+			Remotes.event("Notify"):FireClient(player, "Paint Shop unlocked! Pick a new paint job under Company → Paint.", "success")
+			logEvent(player, "SkinPass")
+		end
+	end)
+
+	-- M8: Adventstürchen (1.–24. Dezember UTC, verpasste der Reihe nach nachholen)
+	local doorLimiter = RateLimiter.new(4, 2)
+	Remotes.event("OpenDoor").OnServerEvent:Connect(function(player: Player)
+		if not doorLimiter:allow(player) then
+			return
+		end
+		local park = parks[player]
+		if not park then
+			return
+		end
+		local ok, message, door, gift = GoalsLogic.openDoor(park.data, os.time())
+		reply(player, ok, message)
+		if ok then
+			Remotes.event("Notify"):FireClient(player, ("Door %d: +%d cr%s"):format(door, gift,
+				if door == 24 then (" and +%d know-how. Merry Christmas!"):format(WindConfig.ADVENT_LAST_KH) else ""), "success")
+			checkGoals(player, park) -- Erfolg advent ab 12 Türchen
+		end
+	end)
+
+	-- M8: globale Rangliste (eigener Takt, liest nur die Werte der geladenen Parks)
+	LeaderboardService.start(function()
+		local entries = {}
+		for player, park in parks do
+			table.insert(entries, { userId = player.UserId, name = player.Name, worth = GoalsLogic.worth(park.data) })
+		end
+		return entries
 	end)
 
 	local insuranceLimiter = RateLimiter.new(4, 2)

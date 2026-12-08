@@ -73,6 +73,20 @@ function TurbineBuilder.build(index: number, base: CFrame, parent: Instance): Mo
 	return model
 end
 
+-- M8: Lackierung (WindConfig.SKINS) auf Turm, Gondel, Nabe, Blätter und Fundament; Attribut Skin verhindert Doppelarbeit.
+function TurbineBuilder.paint(model: Model, skin: { id: string, body: Color3, blade: Color3, base: Color3, shine: number? })
+	if model:GetAttribute("Skin") == skin.id then
+		return
+	end
+	model:SetAttribute("Skin", skin.id)
+	for _, p in model:GetChildren() do
+		if p:IsA("BasePart") and p.Name ~= "Light" then
+			p.Color = if p.Name == "Blade" then skin.blade elseif p.Name == "Foundation" then skin.base else skin.body
+			p.Reflectance = skin.shine or 0
+		end
+	end
+end
+
 -- Statusfarbe: ausgefallen rot, in Reparatur blau, verschlissen (< 40 %) gelb, sonst grün.
 function TurbineBuilder.setStatus(model: Model, cond: number, down: boolean, repairing: boolean)
 	local stopped = down or repairing

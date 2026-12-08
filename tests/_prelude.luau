@@ -5,6 +5,7 @@ local game = { GetService = function() return { WaitForChild = function() return
 local script = { Parent = Shared }
 local __mods = {}
 local __loaders = {}
+local Color3 = { fromRGB = function(r, g, b) return { r, g, b } end } -- nur für WindConfig.SKINS
 
 -- Deterministischer Ersatz für Roblox `Random` (LCG), nur NextNumber() wie von WindModel genutzt.
 local function newRng(seed)

@@ -334,7 +334,7 @@ end
 
 -- Schema v7
 do
-	check("Schema Version 7", S.VERSION == 7)
+	check("Schema Version >= 7", S.VERSION >= 7)
 	local s = S.sanitize({
 		version = 7, site = "texas", sites = { texas = true, atlantis = true, kast = "yes" }, h2 = -5,
 		parks = {

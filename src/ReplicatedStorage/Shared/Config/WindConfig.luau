@@ -307,4 +307,28 @@ WindConfig.H2_PER_MWH = 20
 WindConfig.H2_PRICE = { lo = 1.2, mid = 2.5, hi = 4, pull = 0.01, step = 0.08 } -- cr/kg; Rückzug zur Mitte und Schritt je √s
 WindConfig.MAX_H2 = 1e12
 
+-- M8: Lackierungen (Original SKINS, Z. 804). Nur Optik. need: "" frei, "ach:<id>" Erfolg, "prestige" ab 1 Punkt,
+-- "pass" Gamepass SKIN_PASS_ID (0 = kein Pass angelegt, Pass-Lackierungen ausgeblendet). Farben: Turm/Gondel, Blätter, Fundament.
+export type Skin = { id: string, name: string, need: string, how: string, body: Color3, blade: Color3, base: Color3, shine: number? }
+WindConfig.SKINS = {
+	{ id = "classic", name = "Classic", need = "", how = "", body = Color3.fromRGB(235, 238, 240), blade = Color3.fromRGB(235, 238, 240), base = Color3.fromRGB(230, 190, 40) },
+	{ id = "tips", name = "Red tips", need = "", how = "", body = Color3.fromRGB(235, 238, 240), blade = Color3.fromRGB(210, 50, 45), base = Color3.fromRGB(230, 190, 40) },
+	{ id = "dark", name = "Night shift", need = "ach:full", how = "achievement Full park", body = Color3.fromRGB(45, 48, 55), blade = Color3.fromRGB(70, 74, 82), base = Color3.fromRGB(30, 30, 34) },
+	{ id = "gold", name = "Gold", need = "prestige", how = "repower once", body = Color3.fromRGB(215, 175, 60), blade = Color3.fromRGB(240, 205, 90), base = Color3.fromRGB(150, 115, 30), shine = 0.25 },
+	{ id = "xmas", name = "Christmas", need = "ach:advent", how = "open 12 advent doors", body = Color3.fromRGB(200, 40, 45), blade = Color3.fromRGB(245, 245, 245), base = Color3.fromRGB(30, 120, 60) },
+	{ id = "ocean", name = "Ocean", need = "pass", how = "Paint Shop pass", body = Color3.fromRGB(40, 110, 170), blade = Color3.fromRGB(150, 210, 235), base = Color3.fromRGB(20, 60, 100) },
+	{ id = "sunset", name = "Sunset", need = "pass", how = "Paint Shop pass", body = Color3.fromRGB(240, 140, 60), blade = Color3.fromRGB(250, 200, 110), base = Color3.fromRGB(150, 60, 80) },
+	{ id = "forest", name = "Forest", need = "pass", how = "Paint Shop pass", body = Color3.fromRGB(70, 120, 70), blade = Color3.fromRGB(190, 220, 170), base = Color3.fromRGB(90, 70, 50) },
+	{ id = "neon", name = "Neon", need = "pass", how = "Paint Shop pass", body = Color3.fromRGB(25, 25, 35), blade = Color3.fromRGB(60, 255, 200), base = Color3.fromRGB(180, 60, 255) },
+} :: { Skin }
+WindConfig.SKIN_PASS_ID = 0 -- Gamepass „Paint Shop“; 0 = noch nicht angelegt (Joel legt ihn im Creator Dashboard an)
+-- M8: Adventskalender (Z. 556–563): 1.–24. Dezember nach UTC, verpasste Türchen nachholbar
+WindConfig.ADVENT_MIN, WindConfig.ADVENT_S = 1000, 300 -- Geschenk max(ADVENT_MIN, typisch · ADVENT_S)
+WindConfig.ADVENT_LAST_MUL, WindConfig.ADVENT_LAST_KH = 5, 3 -- Türchen 24: ×5 und +3 Know-how
+WindConfig.ADVENT_ACH = 12 -- ab so vielen Türchen im selben Jahr: Erfolg advent (Lackierung Christmas)
+-- M8: globale Rangliste (OrderedDataStore): Firmenwert = lifetime + earned, alle LB_REFRESH_S Sekunden
+WindConfig.LB_STORE = "LifetimeEarned_v1"
+WindConfig.LB_REFRESH_S = 120
+WindConfig.LB_SIZE = 10
+
 return WindConfig

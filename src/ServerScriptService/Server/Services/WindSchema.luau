@@ -75,15 +75,19 @@ export type Data = {
 	sites: { [string]: boolean }, -- freigeschaltet (Heimat immer)
 	parks: { [string]: { [string]: any } },
 	h2: number, -- kg Wasserstoff im Lager (für alle Parks)
+	-- M8: Lackierung (Wahl bleibt, auch wenn sie gerade nicht freigeschaltet ist), Adventskalender, Gesamterlös
+	skin: string,
+	advent: { y: number, n: number }, -- Jahr und geöffnete Türchen (der Reihe nach)
+	lifetime: number, -- earned aller abgeschlossenen Durchgänge (Rangliste)
 	lock: Lock?,
 }
 
 local WindSchema = {}
 
-WindSchema.VERSION = 7 -- 2: ships, contract, contractOn (M2); 3: daily, quests, stats, ach (M3); 4: mgr, saving, avgEps (M4); 5: research, prestige, kh, perk, autoOn (M5); 6: Ausbauten, soc, insOn, ppa, turbine.ins (M6); 7: insWait, ely, area, spec, site, sites, parks, h2 (M7)
+WindSchema.VERSION = 8 --2: ships, contract, contractOn (M2); 3: daily, quests, stats, ach (M3); 4: mgr, saving, avgEps (M4); 5: research, prestige, kh, perk, autoOn (M5); 6: Ausbauten, soc, insOn, ppa, turbine.ins (M6); 7: insWait, ely, area, spec, site, sites, parks, h2 (M7); 8: skin, advent, lifetime (M8)
 -- Gültige IDs; die Regeln dazu stehen in GoalsLogic (prüft dort, dass beide Listen passen)
 WindSchema.QUEST_KINDS = { "build", "earn", "maint", "gull" }
-WindSchema.ACH_IDS = { "t10", "full", "e6", "e8", "gull", "week", "storm", "fleet", "max", "quest" }
+WindSchema.ACH_IDS = { "t10", "full", "e6", "e8", "gull", "week", "storm", "fleet", "max", "quest", "advent" }
 WindSchema.LOCK_TIMEOUT = 300 -- Sekunden ohne Autosave, nach denen ein fremder Lock als verwaist gilt
 local MAX_MONEY = 1e15
 local MAX_TIME = 2 ^ 40
@@ -156,6 +160,9 @@ function WindSchema.default(): Data
 		sites = { [WindConfig.HOME_SITE] = true },
 		parks = {},
 		h2 = 0,
+		skin = "classic",
+		advent = { y = 0, n = 0 },
+		lifetime = 0,
 		lock = nil,
 	}
 end
@@ -285,6 +292,14 @@ function WindSchema.sanitize(raw: any): Data
 	end
 	data.spec = intOr(source.spec, 1)
 	data.h2 = numOr(source.h2, 0, WindConfig.MAX_H2, 0)
+	for _, skin in WindConfig.SKINS do
+		if skin.id == source.skin then
+			data.skin = skin.id
+		end
+	end
+	local advent = if type(source.advent) == "table" then source.advent else {}
+	data.advent = { y = intOr(advent.y, 9999), n = intOr(advent.n, 24) }
+	data.lifetime = numOr(source.lifetime, 0, MAX_MONEY, 0)
 	if type(source.sites) == "table" then
 		for id in SITE_IDS do
 			if source.sites[id] == true then

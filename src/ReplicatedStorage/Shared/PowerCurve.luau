@@ -31,6 +31,19 @@ function PowerCurve.turbinePf(wind: number, rotorLvl: number, towerLvl: number, 
 	return PowerCurve.powerFactor(PowerCurve.hubWind(wind, towerLvl), rated, cutIn, cutOut)
 end
 
+-- Drehzahl-Anteil 0..1 fürs Bild: echte Anlagen drehen etwa proportional zum Wind (feste Schnelllaufzahl) bis
+-- zum Nennwind, darüber konstant; außerhalb Ein-/Abschaltwind stehen sie. Turm (Nabenwind) und Rotor (Nennwind)
+-- wirken also sichtbar mit.
+function PowerCurve.spinFactor(wind: number, rotorLvl: number, towerLvl: number, cutOut: number?, cutIn: number?,
+	ratedShift: number?): number
+	if PowerCurve.turbinePf(wind, rotorLvl, towerLvl, cutOut, cutIn, ratedShift) <= 0 then
+		return 0
+	end
+	local rated = WindConfig.ROTOR_RATED[math.clamp(math.floor(rotorLvl), 0, #WindConfig.ROTOR_RATED - 1) + 1]
+		+ (ratedShift or 0)
+	return math.min(1, PowerCurve.hubWind(wind, towerLvl) / rated)
+end
+
 -- Parkeffekt: Turbinen nehmen sich gegenseitig Wind (Anteil Verlust bei n Turbinen); Wake-Steering −20 % je Stufe.
 function PowerCurve.wakeLoss(n: number, steerLvl: number?): number
 	return math.min(WindConfig.WAKE_MAX, math.max(0, n - WindConfig.WAKE_FREE) * WindConfig.WAKE_PER_TURBINE)

@@ -47,6 +47,28 @@ check("arcade honest score kept", p4 == 3)
 local _, p5 = G.arcadeReward(a, -4, 60)
 check("arcade negative clamped", p5 == 0)
 
+-- Rotor-Drehzahl: proportional bis Nennwind, dann 1; ausserhalb Ein-/Abschaltwind 0; Upgrades drehen schneller
+__mods.ParkLogic = __loaders.ParkLogic()
+local P = __mods.PowerCurve
+local K = __mods.ParkLogic
+check("spin 0 below cut-in", P.spinFactor(C.CUT_IN - 1, 0, 0) == 0)
+check("spin 0 above cut-out", P.spinFactor(C.CUT_OUT + 1, 0, 0) == 0)
+check("spin 1 above rated", P.spinFactor(C.ROTOR_RATED[1] + 2, 0, 0) == 1)
+local mid = P.spinFactor(6, 0, 0)
+check("spin linear below rated", math.abs(mid - 6 / C.ROTOR_RATED[1]) < 1e-9)
+check("rotor upgrade spins faster", P.spinFactor(6, 5, 0) > mid)
+check("tower upgrade spins faster", P.spinFactor(6, 0, 3) > mid)
+-- Statuscodes der Park-Uebersicht
+local pd = S.default()
+local rt = K.newRuntime()
+for _ = 1, 4 do table.insert(pd.turbines, table.clone(pd.turbines[1])) end
+pd.turbines[2].cond = 10
+pd.turbines[3].down = true
+rt.jobs[4] = { active = true, left = 5 }
+rt.jobs[5] = { active = false, left = 5 }
+local codes = K.statusCodes(pd, rt)
+check("status codes " .. codes, codes == "owdrq")
+
 if fails > 0 then
 	print(("M11: %d FAIL"):format(fails))
 	error("M11 failed")

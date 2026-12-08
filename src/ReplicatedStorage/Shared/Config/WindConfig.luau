@@ -142,7 +142,9 @@ WindConfig.GRID_SPACING_Z = 24 -- in Windrichtung
 WindConfig.GRID_FIRST_ROW = 24 -- Abstand der ersten Reihe von der Küstenlinie
 
 -- M1: Darstellung der Rotoren (nur Client)
-WindConfig.ROTOR_SPIN_MAX = 2.5 -- rad/s bei powerFactor 1
+WindConfig.ROTOR_SPIN_MAX = 2.5 -- rad/s ab Nennwind (darunter proportional zum Nabenwind, PowerCurve.spinFactor)
+WindConfig.ROTOR_INERTIA_S = 1.6 -- Zeitkonstante beim Hoch- und Auslaufen des Rotors
+WindConfig.RENDER_CAP = 32 -- Turbinen je Park als Modell in der Welt; alle weiteren nur in der Park-Übersicht (HUD)
 WindConfig.ROTOR_VIEW_OWN = 400 -- studs: eigene Rotoren drehen bis zu dieser Entfernung
 WindConfig.ROTOR_VIEW_OTHER = 180 -- studs: fremde Plots nur in der Nähe
 WindConfig.ROTOR_MAX_SPINNING = 64 -- höchstens so viele Rotoren je Frame

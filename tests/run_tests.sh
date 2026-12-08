@@ -180,6 +180,7 @@ echo "== M11: AFK-Lounge, Arcade =="
 	wrap Tech $SRC/ReplicatedStorage/Shared/Tech.luau
 	wrap WindSchema $SRC/ServerScriptService/Server/Services/WindSchema.luau
 	wrap GoalsLogic $SRC/ServerScriptService/Server/Services/GoalsLogic.luau
+	wrap ParkLogic $SRC/ServerScriptService/Server/Services/ParkLogic.luau
 	cat _m11_cases.luau
 } > _m11_run.luau
 "$LUAU" _m11_run.luau || status=1

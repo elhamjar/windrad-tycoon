@@ -92,6 +92,9 @@ local function syncModels(park: Park)
 	local pad = park.plot.PrimaryPart :: BasePart
 	local skin = GoalsLogic.skinOf(park.data, park.pass)
 	for i, t in park.data.turbines do
+		if i > WindConfig.RENDER_CAP then
+			break -- weitere Turbinen nur in der Park-Übersicht (HUD), nicht als Modell
+		end
 		local model: Model? = park.models[i]
 		if not model or model.Parent ~= folder then
 			local x, z = PlotLayout.slot(i)
@@ -143,7 +146,8 @@ local function publish(player: Player, park: Park, ticking: boolean)
 	setAttr(player, "Tutorial", data.tutorial)
 	setAttr(player, "RepairLeft", math.ceil(soonest))
 	setAttr(player, "RepairCost", if repairIndex then repairCost else -1)
-	if slow then setAttr(player, "Quests", HttpService:JSONEncode(GoalsLogic.questView(data))) end
+	if slow then setAttr(player, "TurbineStates", ParkLogic.statusCodes(data, park.rt)) end
+	if slow then setAttr(player, "Quests",HttpService:JSONEncode(GoalsLogic.questView(data))) end
 	setAttr(player, "Streak", data.daily.streak)
 	setAttr(player, "Achievements", GoalsLogic.achCount(data))
 	setAttr(player, "AchTotal", GoalsLogic.ACH_TOTAL)

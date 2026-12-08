@@ -764,7 +764,77 @@ function HudController.start()
 		table.insert(perkRows, { info = info, btn = btn })
 	end
 
-	local panels = { upgradesPanel, questPanel, managerPanel, companyPanel }
+	-- Park-Übersicht: jede Turbine als Kachel (Attribut TurbineStates, ein Zeichen je Turbine). Ab RENDER_CAP
+	-- stehen weitere Turbinen nur hier, nicht als Modell in der Welt.
+	local parkPanel = panel(gui)
+	parkPanel.Visible = false
+	local parkScroller = scrollList(parkPanel);
+	(parkScroller:FindFirstChildOfClass("UIListLayout") :: UIListLayout).VerticalAlignment = Enum.VerticalAlignment.Top
+	local parkSummary = label(parkScroller, UDim2.new(1, -10, 0, 0), 16)
+	parkSummary.LayoutOrder = 0
+	parkSummary.AutomaticSize = Enum.AutomaticSize.Y
+	parkSummary.TextWrapped = true
+	local parkLegend = label(parkScroller, UDim2.new(1, -10, 0, 0), 14)
+	parkLegend.LayoutOrder = 1
+	parkLegend.AutomaticSize = Enum.AutomaticSize.Y
+	parkLegend.TextWrapped = true
+	parkLegend.TextColor3 = MUTED
+	parkLegend.RichText = true
+	local tileBox = Instance.new("Frame")
+	tileBox.LayoutOrder = 2
+	tileBox.Size = UDim2.new(1, -10, 0, 0)
+	tileBox.AutomaticSize = Enum.AutomaticSize.Y
+	tileBox.BackgroundTransparency = 1
+	tileBox.Parent = parkScroller
+	local tileGrid = Instance.new("UIGridLayout")
+	tileGrid.CellSize = UDim2.fromOffset(22, 22)
+	tileGrid.CellPadding = UDim2.fromOffset(5, 5)
+	tileGrid.SortOrder = Enum.SortOrder.LayoutOrder
+	tileGrid.Parent = tileBox
+	local tiles: { Frame } = {}
+	local STATE_COLORS: { [string]: Color3 } = {
+		o = Color3.fromRGB(80, 200, 120), w = Color3.fromRGB(255, 180, 60), d = Color3.fromRGB(230, 60, 60),
+		r = Color3.fromRGB(80, 160, 255), q = Color3.fromRGB(150, 170, 200),
+	}
+	local function hex(c: Color3): string
+		return c:ToHex()
+	end
+	parkLegend.Text = ("<font color='#%s'>■</font> OK   <font color='#%s'>■</font> Worn   <font color='#%s'>■</font> Broken   "
+		.. "<font color='#%s'>■</font> Repairing   <font color='#%s'>■</font> Waiting   faded = only here, not on site"):format(
+		hex(STATE_COLORS.o), hex(STATE_COLORS.w), hex(STATE_COLORS.d), hex(STATE_COLORS.r), hex(STATE_COLORS.q))
+	local function renderPark()
+		local raw = player:GetAttribute("TurbineStates")
+		local codes = if type(raw) == "string" then raw else ""
+		local n = #codes
+		local counts: { [string]: number } = { o = 0, w = 0, d = 0, r = 0, q = 0 }
+		for i = 1, n do
+			local c = string.sub(codes, i, i)
+			counts[c] = (counts[c] or 0) + 1
+			local tile = tiles[i]
+			if not tile then
+				local f = Instance.new("Frame")
+				f.LayoutOrder = i
+				f.BorderSizePixel = 0
+				f.Parent = tileBox
+				corner(f, 5)
+				tiles[i] = f
+				tile = f
+			end
+			tile.Visible = true
+			tile.BackgroundColor3 = STATE_COLORS[c] or MUTED
+			-- Turbinen über der Render-Grenze: nur hier, als Rahmen statt Fläche
+			tile.BackgroundTransparency = if i > WindConfig.RENDER_CAP then 0.55 else 0
+		end
+		for i = n + 1, #tiles do
+			tiles[i].Visible = false
+		end
+		parkSummary.Text = ("%d turbines · %d OK · %d worn · %d broken · %d in repair"):format(n, counts.o, counts.w, counts.d,
+			counts.r + counts.q)
+			.. (if n > WindConfig.RENDER_CAP then ("\n%d shown on site, %d more run here (faded)."):format(WindConfig.RENDER_CAP,
+				n - WindConfig.RENDER_CAP) else "")
+	end
+
+	local panels = { upgradesPanel, questPanel, managerPanel, companyPanel, parkPanel }
 	-- Panel umschalten, die anderen schließen. Mit Gamepad den ersten aktiven Knopf im Panel wählen.
 	local function showPanel(p: Frame?)
 		local open = p ~= nil and not p.Visible
@@ -800,9 +870,10 @@ function HudController.start()
 		end
 	end
 
-	-- Umschalter unten im Kennzahlen-Panel nebeneinander, je ein Drittel: Aufgaben (mit Zähler), Manager, Company
+	-- Umschalter unten im Kennzahlen-Panel als 2×2: Aufgaben (mit Zähler), Manager, Company, Park-Übersicht
+	local TOGGLE_H = 46
 	local toggleRow = Instance.new("Frame")
-	toggleRow.Size = UDim2.new(1, 0, 0, TOUCH_COMPACT)
+	toggleRow.Size = UDim2.new(1, 0, 0, 2 * TOGGLE_H + GAP)
 	toggleRow.BackgroundTransparency = 1
 	toggleRow.LayoutOrder = 10
 	toggleRow.Parent = stats
@@ -811,14 +882,16 @@ function HudController.start()
 		{ text = "Tasks", target = questPanel },
 		{ text = "Managers", target = managerPanel },
 		{ text = "Company", target = companyPanel },
+		{ text = "Park", target = parkPanel },
 	}
 	for i, entry in toggleTargets do
 		local t = button(toggleRow, 0, function()
 			showPanel(entry.target)
 		end)
-		t.Size = UDim2.new(1 / 3, -16 / 3, 1, 0)
-		t.AnchorPoint = Vector2.new((i - 1) / 2, 0)
-		t.Position = UDim2.fromScale((i - 1) / 2, 0)
+		local col, row = (i - 1) % 2, (i - 1) // 2
+		t.Size = UDim2.new(0.5, -GAP / 2, 0, TOGGLE_H)
+		t.AnchorPoint = Vector2.new(col, 0)
+		t.Position = UDim2.new(col, 0, 0, row * (TOGGLE_H + GAP))
 		t.Text = entry.text
 		secondary(t)
 		-- Ein Drittel von 220 px: Schrift schrumpft bei Bedarf, bleibt aber lesbar
@@ -931,7 +1004,7 @@ function HudController.start()
 		-- Company füllt die ganze verfügbare Höhe und scrollt
 		-- M8: im Dezember eine Zeile mehr für den Adventskalender
 		local adventH = if player:GetAttribute("AdventOn") == true then TOUCH + 8 else 0
-		for p, h in { [questPanel] = questH + adventH + 52,[managerPanel] = managerH, [companyPanel] = math.huge } do
+		for p, h in { [questPanel] = questH + adventH + 52,[managerPanel] = managerH, [companyPanel] = math.huge, [parkPanel] = math.huge } do
 			p.AnchorPoint = Vector2.new(0, 0)
 			p.Position = UDim2.fromOffset(x, top)
 			p.Size = UDim2.fromOffset(panelW2, math.max(TOUCH + 16, math.min(h, bottom - top)))
@@ -1321,6 +1394,9 @@ function HudController.start()
 		local techRaw = player:GetAttribute("Tech")
 		if techRaw ~= lastTechRaw then
 			lastTechRaw, techAt = techRaw, os.clock()
+		end
+		if parkPanel.Visible then
+			renderPark()
 		end
 		if not companyPanel.Visible then
 			return

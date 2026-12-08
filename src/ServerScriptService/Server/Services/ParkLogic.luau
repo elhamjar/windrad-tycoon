@@ -378,6 +378,17 @@ function ParkLogic.repairing(rt: Runtime): { [number]: boolean }
 	return set
 end
 
+-- Park-Übersicht (HUD): ein Zeichen je Turbine. r = in Reparatur, q = wartet auf ein Schiff, d = defekt,
+-- w = verschlissen (< 40 %), o = in Ordnung. Ein String statt JSON: klein genug für 500 Turbinen.
+function ParkLogic.statusCodes(data: Data, rt: Runtime): string
+	local codes = table.create(#data.turbines)
+	for i, t in data.turbines do
+		local job = rt.jobs[i]
+		codes[i] = if job and job.active then "r" elseif job then "q" elseif t.down then "d" elseif t.cond < 40 then "w" else "o"
+	end
+	return table.concat(codes)
+end
+
 -- Für das HUD: Schiffe im Einsatz, wartende Aufträge, Restzeit des nächsten fertigen Auftrags.
 function ParkLogic.jobSummary(rt: Runtime): (number, number, number)
 	local active, queued, soonest = 0, 0, math.huge

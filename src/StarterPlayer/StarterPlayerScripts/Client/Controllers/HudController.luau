@@ -13,6 +13,7 @@
 -- Wetter des eigenen Standorts als Spieler-Attribute (Event, Forecast …), Wasserstoff (H2 → SellH2), im Company-Panel
 -- Standorte (Site, Sites als JSON → Travel), Spezialisierung (BuyUpgrade "spec") und Wahl der Reihe fürs Repowering.
 
+local AvatarEditorService = game:GetService("AvatarEditorService")
 local GuiService = game:GetService("GuiService")
 local HttpService = game:GetService("HttpService")
 local MarketplaceService = game:GetService("MarketplaceService")
@@ -66,6 +67,13 @@ local UPGRADES: { { kind: TurbineEconomy.UpgradeKind, name: string } } = {
 	{ kind = "gen", name = "Generator" },
 	{ kind = "tower", name = "Tower" },
 	{ kind = "cable", name = "Grid" },
+}
+
+-- M10: Tabs im Upgrades-Panel. Extras nach WindConfig.EXTRAS.kind; unbekannt -> Build.
+local TABS = { { id = "build", name = "Build" }, { id = "upkeep", name = "Upkeep" }, { id = "market", name = "Market" } }
+local EXTRA_TAB: { [string]: string } = {
+	lep = "upkeep", kolk = "upkeep", cms = "upkeep", port = "upkeep", heli = "upkeep", wake = "upkeep", lidar = "upkeep",
+	soft = "market", pv = "market", bat = "market", ely = "market",
 }
 
 local player = Players.LocalPlayer
@@ -215,6 +223,24 @@ local function panel(parent: Instance): Frame
 	stroke(f, STROKE, STROKE_ALPHA)
 	padding(f, PAD, GAP)
 	return f
+end
+
+-- Zähler hängt über der Ecke, damit er den schmalen Knopftext nicht verdeckt
+local function newBadge(parent: GuiObject): TextLabel
+	-- Kleiner roter Punkt mit Zahl; Ring in Flächenfarbe trennt ihn vom Knopf
+	local b = label(parent, UDim2.fromOffset(20, 20), 12)
+	b.AnchorPoint = Vector2.new(1, 0)
+	b.Position = UDim2.new(1, 6, 0, -6)
+	b.ZIndex = 2
+	b.Font = FONT_BOLD
+	b.TextXAlignment = Enum.TextXAlignment.Center
+	b.TextColor3 = Color3.new(1, 1, 1)
+	b.BackgroundColor3 = BADGE
+	b.BackgroundTransparency = 0
+	b.Visible = false
+	corner(b, 10)
+	stroke(b, PANEL, 0).Thickness = 2
+	return b
 end
 
 local function list(parent: Instance, horizontal: boolean)
@@ -446,8 +472,31 @@ function HudController.start()
 	local upgradesPanel = panel(gui)
 	upgradesPanel.Visible = false
 	local scroller = scrollList(upgradesPanel)
+	scroller.Size = UDim2.new(1, 0, 1, -44)
+	scroller.Position = UDim2.fromOffset(0, 44)
 	local rowCount = 0
-	local function addRow(onClick: () -> ()): (TextLabel, TextButton)
+	local rowTab: { [GuiObject]: string } = {} -- Zeilen-Frame -> Tab
+	local currentTab = "build"
+	local render: () -> () -- unten definiert
+	local tabButtons: { [string]: TextButton } = {}
+	local tabBadges: { [string]: TextLabel } = {}
+	local tabBar = Instance.new("Frame")
+	tabBar.Size = UDim2.new(1, 0, 0, 36)
+	tabBar.BackgroundTransparency = 1
+	tabBar.Parent = upgradesPanel
+	for i, t in TABS do
+		local b = button(tabBar, 0, function()
+			currentTab = t.id
+			render()
+		end)
+		b.Size = UDim2.new(1 / 3, -6, 1, 0)
+		b.Position = UDim2.new((i - 1) / 3, if i == 1 then 0 else 6, 0, 0)
+		b.TextSize = 15
+		b.Text = t.name
+		tabButtons[t.id] = b
+		tabBadges[t.id] = newBadge(b)
+	end
+	local function addRow(onClick: () -> (), tab: string): (TextLabel, TextButton)
 		rowCount += 1
 		local row = Instance.new("Frame")
 		row.LayoutOrder = rowCount
@@ -459,25 +508,26 @@ function HudController.start()
 		local buy = button(row, 140, onClick)
 		buy.AnchorPoint = Vector2.new(1, 0)
 		buy.Position = UDim2.fromScale(1, 0)
+		rowTab[row] = tab
 		return info, buy
 	end
 	local upgradeRows: { [string]: { info: TextLabel, buy: TextButton } } = {}
 	for _, entry in UPGRADES do
 		local info, buy = addRow(function()
 			Remotes.event("BuyUpgrade"):FireServer(entry.kind)
-		end)
+		end, "build")
 		upgradeRows[entry.kind] = { info = info, buy = buy }
 	end
 	local shipInfo, shipBuy = addRow(function()
 		Remotes.event("BuyShip"):FireServer()
-	end)
+	end, "build")
 	local contractInfo, contractBuy = addRow(function()
 		Remotes.event("ToggleContract"):FireServer()
-	end)
+	end, "upkeep")
 	-- M6: Versicherung, Stromlieferverträge (Statuszeile + ein Knopf je Angebot), weitere Ausbauten
 	local insInfo, insBtn = addRow(function()
 		Remotes.event("ToggleInsurance"):FireServer()
-	end)
+	end, "upkeep")
 	rowCount += 1
 	local ppaStatus = label(scroller, UDim2.new(1, -10, 0, 44), 14)
 	ppaStatus.LayoutOrder = rowCount
@@ -490,20 +540,20 @@ function HudController.start()
 			if ppaSeen[i] then
 				Remotes.event("SignPpa"):FireServer(i, ppaSeen[i])
 			end
-		end)
+		end, "market")
 		ppaRows[i] = { info = info, buy = buy }
 	end
 	local extraRows: { [string]: { info: TextLabel, buy: TextButton } } = {}
 	for _, x in WindConfig.EXTRAS do
 		local info, buy = addRow(function()
 			Remotes.event("BuyUpgrade"):FireServer(x.kind)
-		end)
+		end, EXTRA_TAB[x.kind] or "build")
 		extraRows[x.kind] = { info = info, buy = buy }
 	end
 	-- M7: Wasserstofflager
 	local h2Info, h2Btn = addRow(function()
 		Remotes.event("SellH2"):FireServer()
-	end)
+	end, "market")
 
 	-- Aufgaben-Panel (Lage setzt layout()); höchstens 3 Zeilen, scrollt bei wenig Platz
 	local questPanel = panel(gui)
@@ -544,6 +594,11 @@ function HudController.start()
 	end)
 	adventBtn.AnchorPoint = Vector2.new(1, 0)
 	adventBtn.Position = UDim2.fromScale(1, 0)
+	-- M10: Rückkehr-Zeile ganz oben (Serie, Reset der Aufgaben, Offline-Deckel)
+	local dailyInfo = label(questScroller, UDim2.new(1, -10, 0, 44), 14)
+	dailyInfo.LayoutOrder = 0
+	dailyInfo.TextWrapped = true
+	dailyInfo.TextColor3 = MUTED
 
 	-- M4: Manager-Panel (gleiche Lage wie das Aufgaben-Panel, setzt layout()); Zeilen Bauleiter, Werkstatt, Sparmodus, Status
 	local managerPanel = panel(gui)
@@ -616,7 +671,6 @@ function HudController.start()
 	-- Repowering mit Bestätigung: erstes Tippen schärft den Knopf 6 s lang, zweites feuert
 	local repowerArmedUntil = 0
 	local repowerLand = false -- M7: Reihe für den nächsten Standort (Knopf darunter)
-	local render: () -> () -- unten definiert
 	local _, repowerInfo, repowerBtn = companyRow(function()
 		if num("RepowerGain") <= 0 then
 			return
@@ -695,12 +749,14 @@ function HudController.start()
 			q.Visible = open and q == p
 		end
 		local sel = GuiService.SelectedObject
+		if p and open then
+			render() -- M10: Panel einmal beim Öffnen rendern (geschlossene Panels werden nicht gerendert)
+		end
 		if p and open and string.match(UserInputService:GetLastInputType().Name, "^Gamepad%d") then
-			render() -- Farben aktuell, bevor „aktiv“ geprüft wird
 			local best: GuiObject?, fallback: GuiObject? = nil, nil
 			for _, d in p:GetDescendants() do
 				local parent = d.Parent
-				if d:IsA("TextButton") and parent and parent:IsA("GuiObject") and parent.Visible then
+				if d:IsA("TextButton") and parent and parent:IsA("GuiObject") and parent.Visible and parent ~= tabBar then
 					local y = d.AbsolutePosition.Y
 					if fallback == nil or y < fallback.AbsolutePosition.Y then
 						fallback = d
@@ -756,23 +812,6 @@ function HudController.start()
 		toggles[i] = t
 	end
 	local questToggle = toggles[1]
-	-- Zähler hängt über der Ecke, damit er den schmalen Knopftext nicht verdeckt
-	local function newBadge(parent: GuiObject): TextLabel
-		-- Kleiner roter Punkt mit Zahl; Ring in Flächenfarbe trennt ihn vom Knopf
-		local b = label(parent, UDim2.fromOffset(20, 20), 12)
-		b.AnchorPoint = Vector2.new(1, 0)
-		b.Position = UDim2.new(1, 6, 0, -6)
-		b.ZIndex = 2
-		b.Font = FONT_BOLD
-		b.TextXAlignment = Enum.TextXAlignment.Center
-		b.TextColor3 = Color3.new(1, 1, 1)
-		b.BackgroundColor3 = BADGE
-		b.BackgroundTransparency = 0
-		b.Visible = false
-		corner(b, 10)
-		stroke(b, PANEL, 0).Thickness = 2
-		return b
-	end
 	local badge = newBadge(questToggle)
 
 	-- Kaufleiste: breit = eine Reihe unten Mitte; Touch oder schmal = 2×2 rechts über dem Sprungknopf,
@@ -839,7 +878,7 @@ function HudController.start()
 			upgradesPanel.Position = UDim2.new(0.5, 0, 1, -(TOUCH + 28))
 			panelW, room = math.min(420, width - 16), height - TOUCH - 28 - toastBottom
 		end
-		upgradesPanel.Size = UDim2.fromOffset(panelW, math.max(TOUCH + 16, math.min(rowCount * (TOUCH + 8) + 8, room)))
+		upgradesPanel.Size = UDim2.fromOffset(panelW, math.max(TOUCH + 16, math.min(rowCount * (TOUCH + 8) + 52, room)))
 		hint.Size = UDim2.fromOffset(math.min(460, width - 16), 40)
 		hint.Position = UDim2.new(0.5, 0, 0, hintTop)
 		toast.Size = UDim2.fromOffset(math.min(360, width - 16), 32)
@@ -863,7 +902,7 @@ function HudController.start()
 		-- Company füllt die ganze verfügbare Höhe und scrollt
 		-- M8: im Dezember eine Zeile mehr für den Adventskalender
 		local adventH = if player:GetAttribute("AdventOn") == true then TOUCH + 8 else 0
-		for p, h in { [questPanel] = questH + adventH, [managerPanel] = managerH, [companyPanel] = math.huge } do
+		for p, h in { [questPanel] = questH + adventH + 52,[managerPanel] = managerH, [companyPanel] = math.huge } do
 			p.AnchorPoint = Vector2.new(0, 0)
 			p.Position = UDim2.fromOffset(x, top)
 			p.Size = UDim2.fromOffset(panelW2, math.max(TOUCH + 16, math.min(h, bottom - top)))
@@ -876,6 +915,12 @@ function HudController.start()
 
 	-- Forschungs-Restzeit: Server-Wert gewinnt, dazwischen zählt der Client herunter
 	local lastTechRaw: unknown, techAt = nil, os.clock()
+	local function showRow(b: TextButton, visible: boolean)
+		(b.Parent :: Frame).Visible = visible
+	end
+	local loadedAt: number? = nil -- M10: Grace-Phase gegen das Laden bestehender Erfolge (Favorit-Aufforderung)
+	local achBase = 0
+	local favAsked = false
 
 	function render()
 		local loaded = player:GetAttribute("DataLoaded") == true
@@ -952,9 +997,7 @@ function HudController.start()
 		end
 		ships.Visible = ships.Text ~= ""
 
-		local step = num("Tutorial")
-		hint.Text = if not loaded then "Loading your wind park..." else HINTS[step] or ""
-		hint.Visible = hint.Text ~= ""
+		local upOpen, questOpen, mgrOpen = upgradesPanel.Visible, questPanel.Visible, managerPanel.Visible
 
 		-- Preise rechnet der Server (Forschung/Perks); fehlt ein Attribut, gilt es als nicht kaufbar statt gratis
 		local function attrCost(name: string): number
@@ -987,96 +1030,127 @@ function HudController.start()
 			return if p and p >= 0 then p else nil
 		end
 		local affordable = 0 -- Zähler am Upgrades-Knopf: was man sich jetzt leisten kann
+		local tabAfford: { [string]: number } = { build = 0, upkeep = 0, market = 0 }
 		for _, entry in UPGRADES do
 			local row = upgradeRows[entry.kind]
 			local cost = priceOf(entry.kind)
-			row.info.Text = ("%s  Lv %d\n%s"):format(entry.name, levels[entry.kind], effect[entry.kind])
-			row.buy.Text = if cost then fmt(cost) else "MAX"
 			local ok = loaded and cost ~= nil and cash >= cost
-			setEnabled(row.buy, ok)
 			affordable += if ok then 1 else 0
-		end
-
-		-- Fehlt ShipCost (noch nicht gesetzt), gilt es als Maximum statt als Gratis-Kauf
-		local shipCostAttr = player:GetAttribute("ShipCost")
-		local shipCost = if type(shipCostAttr) == "number" then shipCostAttr else -1
-		shipInfo.Text = ("%s  %d/%d\nrepair turbines in parallel"):format(if land then "Service crews" else "Ships",
-			shipCount, WindConfig.MAX_SHIPS)
-		shipBuy.Text = if shipCost < 0 then "MAX" else (if land then "Buy crew\n" else "Buy ship\n") .. fmt(shipCost)
-		setEnabled(shipBuy, loaded and shipCost >= 0 and cash >= shipCost)
-
-		local contract = player:GetAttribute("Contract")
-		local active = contract == "on" or contract == "paused"
-		contractInfo.Text = (if contract == "on" then "Contract: ON"
-			elseif contract == "paused" then "Contract: PAUSED"
-			else "Service contract")
-			.. ("\nauto-repairs below %d%%, +%d%% cost"):format(WindConfig.CONTRACT_AT,
-				math.floor((WindConfig.CONTRACT_FEE - 1) * 100 + 0.5))
-		contractBuy.Text = if contract == "on" then "Pause"
-			elseif contract == "paused" then "Resume"
-			else "Contract\n" .. fmt(WindConfig.CONTRACT_COST)
-		setEnabled(contractBuy, loaded and (active or cash >= WindConfig.CONTRACT_COST))
-
-		-- M6: Versicherung
-		local insured = player:GetAttribute("Insurance") == true
-		local insWait = num("InsWait")
-		insInfo.Text = ("Insurance: %s\n%s cr/s · breakdowns cost %d %%"):format(
-			if not insured then "OFF" elseif insWait > 0 then ("starts in %d s"):format(insWait) else "ON",
-			dec1(num("InsPremium")), math.floor(WindConfig.INS_PAY * 100 + 0.5))
-		insBtn.Text = if insured then "Cancel" else "Insure"
-		setEnabled(insBtn, loaded)
-
-		-- M6: Stromlieferverträge (Attribut Ppa als JSON); fehlt es, sind die Knöpfe gesperrt
-		local ppa = readJson("Ppa")
-		local cur = if type(ppa.cur) == "table" then ppa.cur else nil
-		local offers = if type(ppa.offers) == "table" then ppa.offers else {}
-		ppaStatus.Text = if cur
-			then ("Power contract: %s at ×%.2f · %d min left"):format(tostring(cur.name),
-				tonumber(cur.f) or 0, math.ceil((tonumber(cur.left) or 0) / 60))
-			else ("Power contracts: fixed price instead of the day price · new offers in %d min")
-				:format(math.ceil((tonumber(ppa.renew) or 0) / 60))
-		for i, row in ppaRows do
-			local o = offers[i]
-			local fee = if type(o) == "table" then tonumber(o.fee) else nil
-			ppaSeen[i] = if type(o) == "table" then tonumber(o.f) else nil
-			row.info.Text = if type(o) == "table"
-				then ("%s ×%.2f\n%d min · fee %s cr"):format(tostring(o.name), tonumber(o.f) or 0,
-					math.floor(tonumber(o.mins) or 0), fmt(fee or 0))
-				else "—"
-			row.buy.Text = "Sign"
-			setEnabled(row.buy, loaded and cur == nil and fee ~= nil and cash >= fee)
+			tabAfford.build += if ok then 1 else 0
+			if upOpen then
+				row.info.Text = ("%s  Lv %d\n%s"):format(entry.name, levels[entry.kind], effect[entry.kind])
+				row.buy.Text = if cost then fmt(cost) else "MAX"
+				setEnabled(row.buy, ok)
+				showRow(row.buy, currentTab == "build")
+			end
 		end
 
 		-- M6: weitere Ausbauten (Stufen im Attribut Levels als JSON)
 		local extraLevels = readJson("Levels")
 		for _, x in WindConfig.EXTRAS do
 			local row = extraRows[x.kind]
-			local lvl = math.floor(tonumber(extraLevels[x.kind]) or 0)
 			local cost = priceOf(x.kind)
-			local extraText = if x.kind == "pv"
-				then ("%s MW at noon · now %s MW"):format(dec1(WindConfig.PV_MW[lvl + 1] or 0), dec1(num("SolarMw")))
-				elseif x.kind == "bat" then ("%d/%d MWh stored"):format(math.floor(num("BatSoc")), math.floor(num("BatMax")))
-				elseif x.kind == "ely" then ("%s MW · surplus becomes hydrogen"):format(dec1(WindConfig.ELY_MW[lvl + 1] or 0))
-				elseif x.kind == "area" then ("room for %d turbines"):format(math.min(WindConfig.MAX_TURBINES,
-					WindConfig.AREA_MAX[lvl + 1] or WindConfig.MAX_TURBINES))
-				else x.desc
-			row.info.Text = ("%s  Lv %d\n%s"):format(x.name, lvl, extraText)
-			row.buy.Text = if cost then fmt(cost) else "MAX"
 			local ok = loaded and cost ~= nil and cash >= cost
-			setEnabled(row.buy, ok)
 			local frame = row.buy.Parent :: Frame
-			frame.Visible = tonumber(prices[x.kind]) ~= -2 -- an diesem Standort nicht angeboten
-			affordable += if ok and frame.Visible then 1 else 0
+			local offered = tonumber(prices[x.kind]) ~= -2 -- an diesem Standort nicht angeboten
+			local tab = rowTab[frame]
+			if ok and offered then
+				affordable += 1
+				tabAfford[tab] += 1
+			end
+			if upOpen then
+				local lvl = math.floor(tonumber(extraLevels[x.kind]) or 0)
+				local extraText = if x.kind == "pv"
+					then ("%s MW at noon · now %s MW"):format(dec1(WindConfig.PV_MW[lvl + 1] or 0), dec1(num("SolarMw")))
+					elseif x.kind == "bat" then ("%d/%d MWh stored"):format(math.floor(num("BatSoc")), math.floor(num("BatMax")))
+					elseif x.kind == "ely" then ("%s MW · surplus becomes hydrogen"):format(dec1(WindConfig.ELY_MW[lvl + 1] or 0))
+					elseif x.kind == "area" then ("room for %d turbines"):format(math.min(WindConfig.MAX_TURBINES,
+						WindConfig.AREA_MAX[lvl + 1] or WindConfig.MAX_TURBINES))
+					else x.desc
+				row.info.Text = ("%s  Lv %d\n%s"):format(x.name, lvl, extraText)
+				row.buy.Text = if cost then fmt(cost) else "MAX"
+				setEnabled(row.buy, ok)
+				frame.Visible = offered and currentTab == tab
+			end
 		end
 		upBadge.Text = tostring(affordable)
 		upBadge.Visible = affordable > 0
 
-		-- M7: Wasserstoff
-		local h2 = num("H2")
-		local h2Price = tonumber(Workspace:GetAttribute("H2Price")) or WindConfig.H2_PRICE.mid
-		h2Info.Text = ("Hydrogen  %s kg\n%.2f cr/kg · electrolyser %s MW"):format(fmt(h2), h2Price, dec1(num("ElyMw")))
-		h2Btn.Text = if h2 >= 1 then "Sell\n" .. fmt(h2 * h2Price * (1 + num("Bonus") / 100)) else "Sell"
-		setEnabled(h2Btn, loaded and h2 >= 1)
+		if upOpen then
+			for _, t in TABS do
+				local b = tabButtons[t.id]
+				if t.id == currentTab then
+					b.BackgroundColor3, b.TextColor3 = BUTTON, DARK_TEXT
+				else
+					secondary(b)
+				end
+				tabBadges[t.id].Text = tostring(tabAfford[t.id])
+				tabBadges[t.id].Visible = tabAfford[t.id] > 0
+			end
+
+			-- Fehlt ShipCost (noch nicht gesetzt), gilt es als Maximum statt als Gratis-Kauf
+			local shipCostAttr = player:GetAttribute("ShipCost")
+			local shipCost = if type(shipCostAttr) == "number" then shipCostAttr else -1
+			shipInfo.Text = ("%s  %d/%d\nrepair turbines in parallel"):format(if land then "Service crews" else "Ships",
+				shipCount, WindConfig.MAX_SHIPS)
+			shipBuy.Text = if shipCost < 0 then "MAX" else (if land then "Buy crew\n" else "Buy ship\n") .. fmt(shipCost)
+			setEnabled(shipBuy, loaded and shipCost >= 0 and cash >= shipCost)
+			showRow(shipBuy, currentTab == "build")
+
+			local contract = player:GetAttribute("Contract")
+			local active = contract == "on" or contract == "paused"
+			contractInfo.Text = (if contract == "on" then "Contract: ON"
+				elseif contract == "paused" then "Contract: PAUSED"
+				else "Service contract")
+				.. ("\nauto-repairs below %d%%, +%d%% cost"):format(WindConfig.CONTRACT_AT,
+					math.floor((WindConfig.CONTRACT_FEE - 1) * 100 + 0.5))
+			contractBuy.Text = if contract == "on" then "Pause"
+				elseif contract == "paused" then "Resume"
+				else "Contract\n" .. fmt(WindConfig.CONTRACT_COST)
+			setEnabled(contractBuy, loaded and (active or cash >= WindConfig.CONTRACT_COST))
+			showRow(contractBuy, currentTab == "upkeep")
+
+			-- M6: Versicherung
+			local insured = player:GetAttribute("Insurance") == true
+			local insWait = num("InsWait")
+			insInfo.Text = ("Insurance: %s\n%s cr/s · breakdowns cost %d %%"):format(
+				if not insured then "OFF" elseif insWait > 0 then ("starts in %d s"):format(insWait) else "ON",
+				dec1(num("InsPremium")), math.floor(WindConfig.INS_PAY * 100 + 0.5))
+			insBtn.Text = if insured then "Cancel" else "Insure"
+			setEnabled(insBtn, loaded)
+			showRow(insBtn, currentTab == "upkeep")
+
+			-- M6: Stromlieferverträge (Attribut Ppa als JSON); fehlt es, sind die Knöpfe gesperrt
+			local ppa = readJson("Ppa")
+			local cur = if type(ppa.cur) == "table" then ppa.cur else nil
+			local offers = if type(ppa.offers) == "table" then ppa.offers else {}
+			ppaStatus.Text = if cur
+				then ("Power contract: %s at ×%.2f · %d min left"):format(tostring(cur.name),
+					tonumber(cur.f) or 0, math.ceil((tonumber(cur.left) or 0) / 60))
+				else ("Power contracts: fixed price instead of the day price · new offers in %d min")
+					:format(math.ceil((tonumber(ppa.renew) or 0) / 60))
+			ppaStatus.Visible = currentTab == "market"
+			for i, row in ppaRows do
+				local o = offers[i]
+				local fee = if type(o) == "table" then tonumber(o.fee) else nil
+				ppaSeen[i] = if type(o) == "table" then tonumber(o.f) else nil
+				row.info.Text = if type(o) == "table"
+					then ("%s ×%.2f\n%d min · fee %s cr"):format(tostring(o.name), tonumber(o.f) or 0,
+						math.floor(tonumber(o.mins) or 0), fmt(fee or 0))
+					else "—"
+				row.buy.Text = "Sign"
+				setEnabled(row.buy, loaded and cur == nil and fee ~= nil and cash >= fee)
+				showRow(row.buy, currentTab == "market")
+			end
+
+			-- M7: Wasserstoff
+			local h2 = num("H2")
+			local h2Price = tonumber(Workspace:GetAttribute("H2Price")) or WindConfig.H2_PRICE.mid
+			h2Info.Text = ("Hydrogen  %s kg\n%.2f cr/kg · electrolyser %s MW"):format(fmt(h2), h2Price, dec1(num("ElyMw")))
+			h2Btn.Text = if h2 >= 1 then "Sell\n" .. fmt(h2 * h2Price * (1 + num("Bonus") / 100)) else "Sell"
+			setEnabled(h2Btn, loaded and h2 >= 1)
+			showRow(h2Btn, currentTab == "market")
+		end
 
 		local prestige = math.floor(num("Prestige"))
 		streak.Text = ("Day streak: %d · Achievements %d/%d · Repowered ×%d · Income +%d %%"):format(
@@ -1085,72 +1159,143 @@ function HudController.start()
 
 		local quests = readQuests()
 		local ready = 0
+		local taskReady = 0 -- abholbare Aufgaben (ohne Adventstür) für den Hinweis
 		for i, row in questRows do
 			local q = quests[i]
-			row.row.Visible = q ~= nil
 			claimable[i] = false
 			if q then
-				local done = q.prog >= q.need
-				local progress = if q.kind == "earn" then ("%s/%s cr"):format(fmt(q.prog), fmt(q.need))
-					else ("%d/%d"):format(math.floor(q.prog), math.floor(q.need))
-				row.info.Text = ("%s\n%s · reward %s cr"):format(questText(q), progress, fmt(q.reward))
-				claimable[i] = loaded and done and not q.claimed
-				row.claim.Text = if q.claimed then "Done ✓" else "Collect"
-				setEnabled(row.claim, claimable[i])
+				claimable[i] = loaded and q.prog >= q.need and not q.claimed
 				if claimable[i] then
 					ready += 1
+					taskReady += 1
+				end
+			end
+			if questOpen then
+				row.row.Visible = q ~= nil
+				if q then
+					local progress = if q.kind == "earn" then ("%s/%s cr"):format(fmt(q.prog), fmt(q.need))
+						else ("%d/%d"):format(math.floor(q.prog), math.floor(q.need))
+					row.info.Text = ("%s\n%s · reward %s cr"):format(questText(q), progress, fmt(q.reward))
+					row.claim.Text = if q.claimed then "Done ✓" else "Collect"
+					setEnabled(row.claim, claimable[i])
 				end
 			end
 		end
 		local doors = math.floor(num("AdventReady"))
-		adventRow.Visible = player:GetAttribute("AdventOn") == true
-		adventInfo.Text = ("Advent calendar: %d/24 doors open%s"):format(math.floor(num("AdventOpen")),
-			if doors > 1 then (" · %d waiting"):format(doors) else "")
-		adventBtn.Text = if doors > 0 then "Open door" else "Tomorrow"
-		setEnabled(adventBtn, loaded and doors > 0)
-		if adventRow.Visible and doors > 0 then
+		local adventOn = player:GetAttribute("AdventOn") == true
+		if adventOn and doors > 0 then
 			ready += 1
 		end
-		noQuests.Visible = #quests == 0 and not adventRow.Visible
+		if questOpen then
+			adventRow.Visible = adventOn
+			adventInfo.Text = ("Advent calendar: %d/24 doors open%s"):format(math.floor(num("AdventOpen")),
+				if doors > 1 then (" · %d waiting"):format(doors) else "")
+			adventBtn.Text = if doors > 0 then "Open door" else "Tomorrow"
+			setEnabled(adventBtn, loaded and doors > 0)
+			noQuests.Visible = #quests == 0 and not adventOn
+			-- M10: Rückkehr-Zeile (UTC-Mitternacht = Reset der Tagesaufgaben)
+			local untilReset = 86400 - os.time() % 86400
+			dailyInfo.Text = ("Day %d streak · tasks reset in %dh %02dm · park stores up to %g h offline"):format(
+				math.floor(num("Streak")), untilReset // 3600, untilReset % 3600 // 60, WindConfig.OFFLINE_MAX_S / 3600)
+		end
 		badge.Text = tostring(ready)
 		badge.Visible = ready > 0
 
-		-- Manager: 0 = nicht eingestellt, 1 = aktiv, 2 = pausiert; fehlende Kosten → Einstellen gesperrt
-		local function managerButton(btn: TextButton, state: number, costName: string)
-			local costAttr = player:GetAttribute(costName)
-			local cost = if type(costAttr) == "number" then costAttr else nil
-			if state == 1 then
-				btn.Text = "Pause"
-			elseif state == 2 then
-				btn.Text = "Resume"
-			else
-				btn.Text = if cost then "Hire\n" .. fmt(cost) .. " cr" else "Hire"
+		-- M10: Hinweis: Tutorial, danach ein berechnetes nächstes Ziel; sonst aus
+		local step = num("Tutorial")
+		local nextGoal = ""
+		if not loaded then
+			hint.Text = "Loading your wind park..."
+		elseif HINTS[step] then
+			hint.Text = HINTS[step]
+		else
+			local missing = WindConfig.EVENTS_MIN_TURBINES - turbines
+			local function canHire(stateName: string, costName: string): boolean
+				local c = player:GetAttribute(costName)
+				return num(stateName) == 0 and type(c) == "number" and cash >= c
 			end
-			setEnabled(btn, loaded and (state ~= 0 or (cost ~= nil and cash >= cost)))
+			if broken > 0 then
+				nextGoal = "Next: tap Repair"
+			elseif affordable > 0 then
+				nextGoal = ("Next: open Upgrades (%d affordable)"):format(affordable)
+			elseif missing > 0 and (type(maxTurbines) ~= "number" or maxTurbines >= WindConfig.EVENTS_MIN_TURBINES) then
+				nextGoal = ("Next: build %d more turbine%s (storms start at %d)"):format(missing, if missing == 1 then "" else "s",
+					WindConfig.EVENTS_MIN_TURBINES)
+			elseif canHire("MgrBuild", "MgrBuildCost") or canHire("MgrRepair", "MgrRepairCost") then
+				nextGoal = "Next: hire a manager (Managers)"
+			elseif taskReady > 0 then
+				nextGoal = "Next: collect your task reward"
+			end
+			hint.Text = nextGoal
 		end
-		local function stateText(state: number): string
-			return if state == 1 then "  ON" elseif state == 2 then "  PAUSED" else ""
+		hint.TextSize = if nextGoal ~= "" then 16 else 18
+		hint.Visible = hint.Text ~= ""
+
+		-- M10: erste Erfolgsmeldung der Sitzung -> einmal Favorit-Aufforderung; 5 s Grace nach dem Laden
+		if loaded then
+			local now = os.clock()
+			loadedAt = loadedAt or now
+			local ach = math.floor(num("Achievements"))
+			if now - (loadedAt :: number) < 5 then
+				achBase = ach
+			else
+				if not favAsked and achBase == 0 and ach >= 1 and game.PlaceId ~= 0 then
+					favAsked = true
+					pcall(function()
+						AvatarEditorService:PromptSetFavorite(game.PlaceId, Enum.AvatarItemType.Asset, true)
+					end)
+				end
+				achBase = ach
+			end
 		end
-		local buildState, repairState = math.floor(num("MgrBuild")), math.floor(num("MgrRepair"))
-		buildInfo.Text = "Site manager" .. stateText(buildState) .. "\nauto-buys turbines, upgrades, grid, ships"
-		managerButton(buildBtn, buildState, "MgrBuildCost")
-		repairMgrInfo.Text = "Workshop manager" .. stateText(repairState) .. "\nauto-repairs at good moments"
-		managerButton(repairMgrBtn, repairState, "MgrRepairCost")
-		local saving = player:GetAttribute("Saving") == true
-		savingInfo.Text = if saving then ("Savings mode: on — keeps %s cr"):format(fmt(num("SavingTarget")))
-			else "Savings mode: off — managers spend freely"
-		savingBtn.Text = if saving then "Turn off" else "Turn on"
-		setEnabled(savingBtn, loaded)
-		local goal, log = player:GetAttribute("MgrGoal"), player:GetAttribute("MgrLog")
-		local lines = {}
-		if type(goal) == "string" and goal ~= "" then
-			table.insert(lines, "Saving up for: " .. clip(goal, 80))
+
+		if mgrOpen then
+			-- Manager: 0 = nicht eingestellt, 1 = aktiv, 2 = pausiert; fehlende Kosten → Einstellen gesperrt
+			local function managerButton(btn: TextButton, state: number, costName: string)
+				local costAttr = player:GetAttribute(costName)
+				local cost = if type(costAttr) == "number" then costAttr else nil
+				if state == 1 then
+					btn.Text = "Pause"
+				elseif state == 2 then
+					btn.Text = "Resume"
+				else
+					btn.Text = if cost then "Hire\n" .. fmt(cost) .. " cr" else "Hire"
+				end
+				setEnabled(btn, loaded and (state ~= 0 or (cost ~= nil and cash >= cost)))
+			end
+			local function stateText(state: number): string
+				return if state == 1 then "  ON" elseif state == 2 then "  PAUSED" else ""
+			end
+			local buildState, repairState = math.floor(num("MgrBuild")), math.floor(num("MgrRepair"))
+			buildInfo.Text = "Site manager" .. stateText(buildState) .. "\nauto-buys turbines, upgrades, grid, ships"
+			managerButton(buildBtn, buildState, "MgrBuildCost")
+			repairMgrInfo.Text = "Workshop manager" .. stateText(repairState) .. "\nauto-repairs at good moments"
+			managerButton(repairMgrBtn, repairState, "MgrRepairCost")
+			local saving = player:GetAttribute("Saving") == true
+			savingInfo.Text = if saving then ("Savings mode: on — keeps %s cr"):format(fmt(num("SavingTarget")))
+				else "Savings mode: off — managers spend freely"
+			savingBtn.Text = if saving then "Turn off" else "Turn on"
+			setEnabled(savingBtn, loaded)
+			local goal, log = player:GetAttribute("MgrGoal"), player:GetAttribute("MgrLog")
+			local lines = {}
+			if type(goal) == "string" and goal ~= "" then
+				table.insert(lines, "Saving up for: " .. clip(goal, 80))
+			end
+			if type(log) == "string" and log ~= "" then
+				table.insert(lines, "Last: " .. clip(log, 120))
+			end
+			managerStatus.Text = table.concat(lines, "\n")
+			managerStatus.Visible = #lines > 0
 		end
-		if type(log) == "string" and log ~= "" then
-			table.insert(lines, "Last: " .. clip(log, 120))
+
+		-- Forschungs-Zeitbasis immer mitführen, auch bei geschlossenem Company-Panel
+		local techRaw = player:GetAttribute("Tech")
+		if techRaw ~= lastTechRaw then
+			lastTechRaw, techAt = techRaw, os.clock()
 		end
-		managerStatus.Text = table.concat(lines, "\n")
-		managerStatus.Visible = #lines > 0
+		if not companyPanel.Visible then
+			return
+		end
 
 		-- M5: Company-Panel
 		local gain = math.floor(num("RepowerGain"))
@@ -1241,10 +1386,6 @@ function HudController.start()
 			setEnabled(row.btn, loaded and skinOk[skin.id] == true and curSkin ~= skin.id)
 		end
 
-		local techRaw = player:GetAttribute("Tech")
-		if techRaw ~= lastTechRaw then
-			lastTechRaw, techAt = techRaw, os.clock()
-		end
 		local tech = readTech()
 		local autoOn = player:GetAttribute("Autopilot") == true
 		autoRow.Visible = (tech.perks.auto or 0) >= 1
@@ -1315,7 +1456,7 @@ function HudController.start()
 	task.spawn(function()
 		while true do
 			task.wait(1)
-			if companyPanel.Visible then
+			if companyPanel.Visible or questPanel.Visible then
 				render()
 			end
 		end

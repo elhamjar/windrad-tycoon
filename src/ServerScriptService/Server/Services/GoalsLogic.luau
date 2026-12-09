@@ -111,6 +111,22 @@ local ACH: { AchRule } = {
 	{ id = "cardio", name = "Car-dio", test = function(_d) return false end },
 }
 
+-- M15: Promo-Code einlösen (Großschreibung egal, Leerzeichen am Rand egal). Liefert (ok, Meldung, Betrag).
+function GoalsLogic.redeemCode(data: Data, raw: string): (boolean, string, number)
+	local code = string.upper((string.gsub(raw, "^%s*(.-)%s*$", "%1")))
+	local seconds = WindConfig.CODES[code]
+	if not seconds then
+		return false, "Unknown code.", 0
+	end
+	if data.codes[code] then
+		return false, "You already used this code.", 0
+	end
+	local reward = math.round(math.max(WindConfig.CODE_MIN, GoalsLogic.typicalEps(data) * seconds))
+	data.codes[code] = true
+	data.money += reward
+	return true, ("Code %s redeemed: +%d cr!"):format(code, reward), reward
+end
+
 -- Geheimen Erfolg freischalten; liefert den Namen, wenn er neu ist.
 function GoalsLogic.unlockSecret(data: Data, id: string): string?
 	for _, rule in ACH do

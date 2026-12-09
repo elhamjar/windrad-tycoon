@@ -679,6 +679,25 @@ function ParkService.init()
 		reply(player, ok, message)
 	end)
 
+	local codeLimiter = RateLimiter.new(3, 0.2) -- wenig Versuche: Codes erraten lohnt nicht
+	Remotes.event("RedeemCode").OnServerEvent:Connect(function(player: Player, code: unknown)
+		if not codeLimiter:allow(player) then
+			return
+		end
+		if type(code) ~= "string" or #code == 0 or #code > 32 then
+			return
+		end
+		local park = parks[player]
+		if not park then
+			return
+		end
+		local ok, message = GoalsLogic.redeemCode(park.data, code)
+		Remotes.event("Notify"):FireClient(player, message, if ok then "success" else "error")
+		if ok then
+			refresh(player, park)
+		end
+	end)
+
 	local managerLimiter = RateLimiter.new(4, 2)
 	Remotes.event("ToggleManager").OnServerEvent:Connect(function(player: Player, kind: unknown)
 		if not managerLimiter:allow(player) then

@@ -82,12 +82,13 @@ export type Data = {
 	-- M12: Likes für den eigenen Park (Summe) und heute vergebene Likes (UTC-Tag, UserIds)
 	likes: number,
 	liked: { d: number, ids: { number } },
+	codes: { [string]: boolean }, -- M15: eingelöste Promo-Codes (nur bekannte)
 	lock: Lock?,
 }
 
 local WindSchema = {}
 
-WindSchema.VERSION = 9 --2: ships, contract, contractOn (M2); 3: daily, quests, stats, ach (M3); 4: mgr, saving, avgEps (M4); 5: research, prestige, kh, perk, autoOn (M5); 6: Ausbauten, soc, insOn, ppa, turbine.ins (M6); 7: insWait, ely, area, spec, site, sites, parks, h2 (M7); 8: skin, advent, lifetime (M8); 9: likes, liked (M12)
+WindSchema.VERSION = 10 -- 10: codes (M15);2: ships, contract, contractOn (M2); 3: daily, quests, stats, ach (M3); 4: mgr, saving, avgEps (M4); 5: research, prestige, kh, perk, autoOn (M5); 6: Ausbauten, soc, insOn, ppa, turbine.ins (M6); 7: insWait, ely, area, spec, site, sites, parks, h2 (M7); 8: skin, advent, lifetime (M8); 9: likes, liked (M12)
 -- Gültige IDs; die Regeln dazu stehen in GoalsLogic (prüft dort, dass beide Listen passen)
 WindSchema.QUEST_KINDS = { "build", "earn", "maint", "gull" }
 WindSchema.ACH_IDS = { "t10", "full", "e6", "e8", "gull", "week", "storm", "fleet", "max", "quest", "advent", "cardio" }
@@ -168,6 +169,7 @@ function WindSchema.default(): Data
 		lifetime = 0,
 		likes = 0,
 		liked = { d = 0, ids = {} },
+		codes = {},
 		lock = nil,
 	}
 end
@@ -312,6 +314,13 @@ function WindSchema.sanitize(raw: any): Data
 		for _, id in liked.ids do
 			if #data.liked.ids < WindConfig.LIKES_PER_DAY and intOr(id, 1e15) > 0 then
 				table.insert(data.liked.ids, id)
+			end
+		end
+	end
+	if type(source.codes) == "table" then
+		for code in WindConfig.CODES do
+			if source.codes[code] == true then
+				data.codes[code] = true
 			end
 		end
 	end

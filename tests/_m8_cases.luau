@@ -54,6 +54,19 @@ do -- Türchen öffnen, nachholen, kein Vorgriff
 	check("im November geschlossen", not ok3)
 end
 
+do -- M15 Promo-Codes
+	local d = S.default()
+	local m0 = d.money
+	local ok, _, reward = G.redeemCode(d, "  breeze ")
+	check("Code: Groß/klein und Leerzeichen egal, Mindestbetrag", ok and reward == C.CODE_MIN and d.money == m0 + reward)
+	local again = G.redeemCode(d, "BREEZE")
+	check("Code: nur einmal", not again and d.money == m0 + reward)
+	check("Code: unbekannt", not (G.redeemCode(d, "NOPE")))
+	check("Code: übersteht sanitize, unbekannte fliegen raus",
+		S.sanitize({ codes = { BREEZE = true, FAKE = true } }).codes.BREEZE == true
+			and S.sanitize({ codes = { FAKE = true } }).codes.FAKE == nil)
+end
+
 do -- geheimer Erfolg Car-dio
 	local d = S.default()
 	G.checkAch(d)

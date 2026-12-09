@@ -35,6 +35,7 @@ local NAMES = {
 	"Visit", -- C2S: (target) 0 = eigener Plot, −1 = AFK-Lounge, sonst UserId eines Spielers mit Plot (M12)
 	"Like", -- C2S: (userId) Park eines anderen Spielers liken, nur in seiner Nähe, 1× je UTC-Tag (M12)
 	"SpawnCar", -- C2S: (stand) Mietauto am Stand 1..#PlotLayout.carStands() holen, nur in der Nähe (M13)
+	"RedeemCode", -- C2S: (code) Promo-Code aus WindConfig.CODES einlösen, Text ≤ 32 Zeichen (M15)
 }
 
 local Remotes = {}

@@ -116,6 +116,16 @@ WindConfig.GULL_REACH = 20 -- studs, ProximityPrompt-Reichweite (Server prüft m
 WindConfig.AFK_RATE = 0.25
 WindConfig.AFK_MIN_EPS = 2
 WindConfig.AFK_PAY_S = 30
+-- M15: Promo-Codes (Großschreibung egal): Code → Sekunden typischer Einnahmen, mindestens CODE_MIN. Je Spieler einmal.
+WindConfig.CODES = { BREEZE = 600, WINDPOWER = 900, RELEASE = 1200 } :: { [string]: number }
+WindConfig.CODE_MIN = 2500
+-- M15: Klänge (Creator Store, frei). Musik von APM (lizenziert für Roblox).
+WindConfig.SOUNDS = {
+	music = { "rbxassetid://1842265339", "rbxassetid://1843197585" },
+	click = "rbxassetid://15051647685",
+	buy = "rbxassetid://135483737426662",
+	success = "rbxassetid://99465753537158",
+}
 WindConfig.TREADMILL_SPEED = 10 -- studs/s, Band läuft nach hinten (+Z), der Client läuft gleich schnell dagegen
 -- M11: Arcade „Gull Glide“ (Client-Minispiel). Server deckelt die Punkte auf die gespielte Zeit:
 -- höchstens floor(Spielzeit / ARCADE_GAP_S) und ARCADE_MAX_SCORE. Lohn je Punkt = max(ARCADE_MIN_POINT, typisch · ARCADE_POINT_S).

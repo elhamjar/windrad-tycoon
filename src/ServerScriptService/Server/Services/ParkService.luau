@@ -26,6 +26,7 @@ local GullService = require(script.Parent.GullService)
 local LeaderboardService = require(script.Parent.LeaderboardService)
 local ManagerLogic = require(script.Parent.ManagerLogic)
 local MutationLogic = require(script.Parent.MutationLogic)
+local WheelLogic = require(script.Parent.WheelLogic)
 local ParkLogic = require(script.Parent.ParkLogic)
 local ParkVisuals = require(script.Parent.ParkVisuals)
 local PlotService = require(script.Parent.PlotService)
@@ -267,7 +268,17 @@ local function publish(player: Player, park: Park, ticking: boolean)
 	setAttr(player, "AdventReady", GoalsLogic.doorsReady(data, now))
 	setAttr(player, "Worth", GoalsLogic.worth(data))
 	-- M16: Mutationen, Index, Boost (Rush/Freunde)
-	setAttr(player, "MutFactor", math.round(TurbineEconomy.mutFactor(data.turbines) * 100) / 100)
+	local running: { WindSchema.Turbine } = {} -- wie im Takt: Turbinen in Arbeit zählen nicht
+	for i, t in data.turbines do
+		local job = park.rt.jobs[i]
+		if not (job and job.active) then
+			table.insert(running, t)
+		end
+	end
+	setAttr(player, "MutFactor", math.round(TurbineEconomy.mutFactor(running) * 100) / 100)
+	-- M18: Glücksrad
+	setAttr(player, "Spins", WheelLogic.ready(data, now))
+	setAttr(player, "SpinNext", WheelLogic.nextIn(data))
 	setAttr(player, "Friends", park.friends)
 	if slow then
 		setAttr(player, "Dex", HttpService:JSONEncode(data.dex))
@@ -731,6 +742,40 @@ function ParkService.init()
 		end
 	end)
 
+	-- M18: Glücksrad drehen (nur gratis Drehs). Ergebnis als Attribut SpinResult "slot:token" für die Rad-Animation.
+	local spinLimiter = RateLimiter.new(2, 1)
+	Remotes.event("Spin").OnServerEvent:Connect(function(player: Player)
+		if not spinLimiter:allow(player) then
+			return
+		end
+		local park = parks[player]
+		if not park then
+			return
+		end
+		local ok, slot, message, target = WheelLogic.spin(park.data, os.time(), WeatherService.rng())
+		if not ok then
+			Remotes.event("Notify"):FireClient(player, message, "error")
+			return
+		end
+		player:SetAttribute("SpinResult", ("%d:%d"):format(slot, math.floor(os.clock() * 10)))
+		-- Meldung erst nach der Rad-Animation (≈ 4 s), sonst verrät der Toast das Ergebnis
+		task.delay(4.2, function()
+			if player.Parent then
+				Remotes.event("Notify"):FireClient(player, message, "success")
+				if target and WindConfig.MUT_ANNOUNCE[WindConfig.WHEEL[slot].mut or ""] then
+					for other in parks do
+						if other ~= player then
+							Remotes.event("Notify"):FireClient(other, ("%s won a %s turbine on the wheel!"):format(player.DisplayName,
+								string.upper(WindConfig.WHEEL[slot].label)), "info")
+						end
+					end
+				end
+			end
+		end)
+		logEvent(player, "WheelSpin", slot)
+		refresh(player, park)
+	end)
+
 	local managerLimiter = RateLimiter.new(4, 2)
 	Remotes.event("ToggleManager").OnServerEvent:Connect(function(player: Player, kind: unknown)
 		if not managerLimiter:allow(player) then
@@ -869,7 +914,12 @@ function ParkService.init()
 	-- M16: Freunde im Server zählen (IsFriendsWith fragt das Web: einmal je Paar, Ergebnis gemerkt), alle 20 s
 	task.spawn(function()
 		local known: { [string]: boolean } = {}
+		local rounds = 0
 		while true do
+			rounds += 1
+			if rounds % 30 == 0 then
+				table.clear(known) -- alle 10 min neu fragen: Freundschaften aus dieser Sitzung zählen dann auch
+			end
 			local present: { Player } = {} -- Schnappschuss: IsFriendsWith wartet, parks kann sich dabei ändern
 			for player in parks do
 				table.insert(present, player)
@@ -1014,7 +1064,9 @@ function ParkService.init()
 					park.event = if exposed then weather.event else ""
 					park.eventLeft = if exposed then weather.eventLeft else 0
 					park.income, park.wind, park.stalled = income, env.wind, ParkLogic.shipsHeld(park.data, env.storm)
-					ParkLogic.trackAverage(park.data, income, dt)
+					-- ohne Rush/Freunde: der Durchschnitt zahlt Offline- und Fernpark-Ertrag, ein kurzer Boost soll dort nicht nachwirken
+					ParkLogic.trackAverage(park.data, income / (env.boost or 1), dt)
+					WheelLogic.tick(park.data, dt)
 					park.mgrClock += dt
 					if park.mgrClock >= 1 / WindConfig.MGR_HZ then
 						park.mgrClock = 0

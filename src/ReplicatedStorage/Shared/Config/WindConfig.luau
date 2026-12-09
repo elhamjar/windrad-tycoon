@@ -399,9 +399,9 @@ WindConfig.LB_SIZE = 10
 export type Mutation = { id: string, name: string, mul: number, color: Color3, source: string, how: string, rate: number }
 WindConfig.MUTATIONS = {
 	{ id = "golden", name = "Golden", mul = 2, color = Color3.fromRGB(255, 200, 40), source = "build", how = "3 % chance on every new turbine", rate = 0.03 },
-	{ id = "charged", name = "Charged", mul = 3, color = Color3.fromRGB(70, 200, 255), source = "storm", how = "lightning during storms", rate = 1 / 700 },
-	{ id = "aurora", name = "Aurora", mul = 4, color = Color3.fromRGB(120, 255, 170), source = "night", how = "rare at night (9 pm – 5 am)", rate = 1 / 25000 },
-	{ id = "rainbow", name = "Rainbow", mul = 8, color = Color3.fromRGB(255, 90, 220), source = "rush", how = "very rare during a Wind Rush", rate = 1 / 15000 },
+	{ id = "charged", name = "Charged", mul = 3, color = Color3.fromRGB(70, 200, 255), source = "storm", how = "lightning during storms", rate = 1 / 3000 },
+	{ id = "aurora", name = "Aurora", mul = 4, color = Color3.fromRGB(120, 255, 170), source = "night", how = "rare at night (9 pm – 5 am)", rate = 1 / 60000 },
+	{ id = "rainbow", name = "Rainbow", mul = 8, color = Color3.fromRGB(255, 90, 220), source = "rush", how = "very rare during a Wind Rush", rate = 1 / 80000 },
 } :: { Mutation }
 WindConfig.MUT_NIGHT_FROM, WindConfig.MUT_NIGHT_TO = 21, 5
 WindConfig.MUT_ANNOUNCE = { rainbow = true, aurora = true } -- an alle Spieler im Server melden
@@ -415,5 +415,22 @@ WindConfig.RUSH_MUL = 2
 WindConfig.FRIEND_BOOST = 0.1
 WindConfig.FRIEND_MAX = 3
 WindConfig.SNOW_MONTH = 12 -- M17: Schneefall (nur Optik) in diesem Monat (UTC)
+
+-- M18: Glücksrad, nur gratis (kein bezahlter Zufall): 1 Dreh je UTC-Tag plus 1 je SPIN_EVERY_S Spielzeit (höchstens SPIN_MAX
+-- gespeichert). Felder: kind cash (secs = typischer Ertrag × secs, mindestens min), mut (Mutation auf eine Turbine ohne höhere),
+-- kh (Know-how). weight = relative Chance; Prozente stehen im Rad (Transparenz wie bei Roblox für Zufall verlangt).
+export type WheelSlot = { kind: string, label: string, weight: number, secs: number?, min: number?, mut: string?, kh: number?, color: Color3 }
+WindConfig.WHEEL = {
+	{ kind = "cash", label = "Cash ×1", weight = 30, secs = 120, min = 800, color = Color3.fromRGB(64, 206, 76) },
+	{ kind = "mut", label = "Golden", weight = 14, mut = "golden", color = Color3.fromRGB(255, 200, 40) },
+	{ kind = "cash", label = "Cash ×3", weight = 18, secs = 360, min = 2000, color = Color3.fromRGB(40, 170, 90) },
+	{ kind = "kh", label = "+1 Know-how", weight = 8, kh = 1, color = Color3.fromRGB(150, 110, 255) },
+	{ kind = "mut", label = "Charged", weight = 8, mut = "charged", color = Color3.fromRGB(70, 200, 255) },
+	{ kind = "cash", label = "Cash ×10", weight = 12, secs = 1200, min = 5000, color = Color3.fromRGB(255, 150, 28) },
+	{ kind = "mut", label = "Aurora", weight = 3, mut = "aurora", color = Color3.fromRGB(120, 255, 170) },
+	{ kind = "mut", label = "RAINBOW", weight = 1, mut = "rainbow", color = Color3.fromRGB(255, 90, 220) },
+} :: { WheelSlot }
+WindConfig.SPIN_EVERY_S = 1200
+WindConfig.SPIN_MAX = 3
 
 return WindConfig

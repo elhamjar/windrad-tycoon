@@ -84,12 +84,13 @@ export type Data = {
 	liked: { d: number, ids: { number } },
 	codes: { [string]: boolean }, -- M15: eingelöste Promo-Codes (nur bekannte)
 	dex: { [string]: boolean }, -- M16: entdeckte Mutationen (Index, bleibt beim Repowering)
+	spin: { day: number, extra: number, acc: number }, -- M18: Glücksrad: UTC-Tag des Gratis-Drehs, Extra-Drehs, Spielzeit-Sammler
 	lock: Lock?,
 }
 
 local WindSchema = {}
 
-WindSchema.VERSION = 11 -- 11: turbine.mut, dex (M16); 10: codes (M15);2: ships, contract, contractOn (M2); 3: daily, quests, stats, ach (M3); 4: mgr, saving, avgEps (M4); 5: research, prestige, kh, perk, autoOn (M5); 6: Ausbauten, soc, insOn, ppa, turbine.ins (M6); 7: insWait, ely, area, spec, site, sites, parks, h2 (M7); 8: skin, advent, lifetime (M8); 9: likes, liked (M12)
+WindSchema.VERSION = 12 -- 12: spin (M18); 11: turbine.mut, dex (M16); 10: codes (M15);2: ships, contract, contractOn (M2); 3: daily, quests, stats, ach (M3); 4: mgr, saving, avgEps (M4); 5: research, prestige, kh, perk, autoOn (M5); 6: Ausbauten, soc, insOn, ppa, turbine.ins (M6); 7: insWait, ely, area, spec, site, sites, parks, h2 (M7); 8: skin, advent, lifetime (M8); 9: likes, liked (M12)
 -- Gültige IDs; die Regeln dazu stehen in GoalsLogic (prüft dort, dass beide Listen passen)
 WindSchema.QUEST_KINDS = { "build", "earn", "maint", "gull" }
 WindSchema.ACH_IDS = { "t10", "full", "e6", "e8", "gull", "week", "storm", "fleet", "max", "quest", "advent", "cardio", "dex" }
@@ -172,6 +173,7 @@ function WindSchema.default(): Data
 		liked = { d = 0, ids = {} },
 		codes = {},
 		dex = {},
+		spin = { day = 0, extra = 0, acc = 0 },
 		lock = nil,
 	}
 end
@@ -324,6 +326,9 @@ function WindSchema.sanitize(raw: any): Data
 			end
 		end
 	end
+	local spin = if type(source.spin) == "table" then source.spin else {}
+	data.spin = { day = intOr(spin.day, MAX_DAY), extra = intOr(spin.extra, WindConfig.SPIN_MAX),
+		acc = numOr(spin.acc, 0, WindConfig.SPIN_EVERY_S, 0) }
 	if type(source.dex) == "table" then
 		for id in MUT_IDS do
 			if source.dex[id] == true then

@@ -91,7 +91,7 @@ do -- Quellen
 	check("Nacht 21–5", M.isNight(21) and M.isNight(4.9) and not M.isNight(5) and not M.isNight(12) and not M.isNight(nil))
 end
 
-do -- Häufigkeit (statistisch, deterministischer Zufall): 48 Turbinen, 60 s Sturm bei 4 Hz → im Mittel ~4 Charged
+do -- Häufigkeit (statistisch, deterministischer Zufall): 48 Turbinen, 60 s Sturm bei 4 Hz → im Mittel ~1 Charged
 	local rng = newRng(12345)
 	local total = 0
 	for _ = 1, 50 do
@@ -102,7 +102,7 @@ do -- Häufigkeit (statistisch, deterministischer Zufall): 48 Turbinen, 60 s Stu
 		total += (M.counts(d).charged or 0)
 	end
 	local mean = total / 50
-	check(("Sturm 60 s: ~4 Charged (%.2f)"):format(mean), mean > 2.5 and mean < 5.5)
+	check(("Sturm 60 s: ~1 Charged (%.2f)"):format(mean), mean > 0.5 and mean < 1.6)
 end
 
 do -- Wind Rush

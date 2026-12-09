@@ -129,12 +129,13 @@ function EventController.start()
 	gui.Name = "Events"
 	gui.ResetOnSpawn = false
 	gui.DisplayOrder = 4
+	gui.IgnoreGuiInset = true -- Pille und Index in der Topbar-Zeile neben dem Zahnrad
 
 	-- Wind Rush / Freunde: Pille unter Zahnrad und Index
 	local pill = Instance.new("Frame")
 	pill.AnchorPoint = Vector2.new(1, 0)
-	pill.Position = UDim2.new(1, -12, 0, 116)
-	pill.Size = UDim2.fromOffset(236, 44)
+	pill.Position = UDim2.new(1, -228, 0, 12)
+	pill.Size = UDim2.fromOffset(176, 44)
 	pill.BackgroundColor3 = PANEL
 	pill.Parent = gui
 	chunky(pill, 22)
@@ -164,8 +165,8 @@ function EventController.start()
 	-- Index
 	local dexBtn = Instance.new("TextButton")
 	dexBtn.AnchorPoint = Vector2.new(1, 0)
-	dexBtn.Position = UDim2.new(1, -64, 0, 64)
-	dexBtn.Size = UDim2.fromOffset(84, 44)
+	dexBtn.Position = UDim2.new(1, -64, 0, 12)
+	dexBtn.Size = UDim2.fromOffset(76, 44)
 	dexBtn.BackgroundColor3 = GOLD
 	dexBtn.Font = FONT
 	dexBtn.TextSize = 18

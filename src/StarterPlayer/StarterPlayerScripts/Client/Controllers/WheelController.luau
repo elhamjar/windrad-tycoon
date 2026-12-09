@@ -77,11 +77,12 @@ function WheelController.start()
 	gui.Name = "Wheel"
 	gui.ResetOnSpawn = false
 	gui.DisplayOrder = 6
+	gui.IgnoreGuiInset = true
 
 	local open = button(gui, "SPIN", PINK)
 	open.AnchorPoint = Vector2.new(1, 0)
-	open.Position = UDim2.new(1, -156, 0, 64)
-	open.Size = UDim2.fromOffset(84, 44)
+	open.Position = UDim2.new(1, -148, 0, 12)
+	open.Size = UDim2.fromOffset(76, 44)
 	open.TextSize = 18
 	chunky(open, UDim.new(0, 12))
 	local badge = label(open, UDim2.fromOffset(24, 24), 14)

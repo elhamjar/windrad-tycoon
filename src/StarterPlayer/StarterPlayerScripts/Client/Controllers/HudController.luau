@@ -521,7 +521,7 @@ function HudController.start()
 	statsToggle.Size = UDim2.fromOffset(36, 36)
 	statsToggle.Position = UDim2.fromOffset(12 + 240 - 40, 16)
 	statsToggle.BackgroundTransparency = 1
-	statsToggle.Font = FONT_BOLD
+	statsToggle.Font = FONT -- FredokaOne hat keine Pfeile ▴▾
 	statsToggle.TextSize = 20
 	statsToggle.TextColor3 = MUTED
 	statsToggle.TextStrokeColor3, statsToggle.TextStrokeTransparency = OUTLINE, 0
@@ -530,11 +530,13 @@ function HudController.start()
 	statsToggle.Parent = gui
 	local function applyDetails()
 		clock.Visible, count.Visible, streak.Visible = statsOpen, statsOpen, statsOpen
+		wind.Visible, barBack.Visible = statsOpen, statsOpen -- Handy quer: eingeklappt bleibt Platz für den Park
 		ships.Visible = statsOpen and ships.Text ~= ""
 		statsToggle.Text = if statsOpen then "▴" else "▾"
 	end
 	statsToggle.Activated:Connect(function()
 		statsOpen = not statsOpen
+		statsAuto = true -- Wahl des Spielers gilt, layout() stellt nicht mehr um
 		applyDetails()
 	end)
 
@@ -552,6 +554,10 @@ function HudController.start()
 	end
 	local hint = banner(18)
 	hint.Position = UDim2.new(0.5, 0, 0, 12)
+	hint.TextScaled = true -- auf dem Handy ist der Hinweis schmaler: Schrift schrumpft statt überzulaufen
+	local hintMax = Instance.new("UITextSizeConstraint")
+	hintMax.MaxTextSize = 18
+	hintMax.Parent = hint
 	stroke(hint, OUTLINE, 0)
 	shade(hint)
 	local toast = banner(17)
@@ -1108,10 +1114,13 @@ function HudController.start()
 		local width, height = gui.AbsoluteSize.X, gui.AbsoluteSize.Y
 		local compact = UserInputService.TouchEnabled or width < 600
 		statsToggle.Visible = compact
+		-- bis der Spieler selbst umschaltet, folgt die Karte der Bildschirmgröße (sie steht beim Start oft noch nicht fest)
 		if not statsAuto and width > 0 then
-			statsAuto = true
-			statsOpen = width >= 600
-			applyDetails()
+			local open = width >= 600 and height >= 480 -- Handy quer (≈ 340 px hoch): Karte eingeklappt
+			if open ~= statsOpen then
+				statsOpen = open
+				applyDetails()
+			end
 		end
 		local cell = if compact then Vector2.new(100, TOUCH_COMPACT) else Vector2.new(120, TOUCH)
 		local cols = if compact then 2 else 4
@@ -1146,10 +1155,22 @@ function HudController.start()
 			panelW, room = math.min(420, width - 16), height - TOUCH - 28 - toastBottom
 		end
 		upgradesPanel.Size = UDim2.fromOffset(panelW, math.max(TOUCH + 16, math.min(rowCount * (TOUCH + 8) + 52, room)))
-		hint.Size = UDim2.fromOffset(math.min(460, width - 16), 40)
-		hint.Position = UDim2.new(0.5, 0, 0, hintTop)
-		toast.Size = UDim2.fromOffset(math.min(360, width - 16), 32)
-		toast.Position = UDim2.new(0.5, 0, 0, hintTop + 48)
+		-- Hinweis und Meldung: kompakt (Handy quer) zwischen Kennzahlen-Karte und Kaufleiste, sonst Mitte.
+		-- Ist die Lücke zu schmal, unter die Karte und links der Kaufleiste.
+		local hintX, hintW = width / 2, math.min(460, width - 16)
+		if compact and height <= width then
+			local gapL, gapR = 12 + stats.AbsoluteSize.X + 8, width - barW - 16
+			if gapR - gapL >= 200 then
+				hintX, hintW = (gapL + gapR) / 2, math.min(460, gapR - gapL - 8)
+			else
+				hintTop = 12 + stats.AbsoluteSize.Y + 8
+				hintX, hintW = (8 + gapR) / 2, math.min(460, gapR - 16)
+			end
+		end
+		hint.Size = UDim2.fromOffset(hintW, 40)
+		hint.Position = UDim2.new(0, hintX, 0, hintTop)
+		toast.Size = UDim2.fromOffset(math.min(360, hintW), 32)
+		toast.Position = UDim2.new(0, hintX, 0, hintTop + 48)
 
 		-- Aufgaben-Panel: rechts neben den Kennzahlen, wenn Platz ist (nie über der Kaufleiste),
 		-- sonst darunter in voller Breite bis knapp über die 2×2-Leiste (hochkant)

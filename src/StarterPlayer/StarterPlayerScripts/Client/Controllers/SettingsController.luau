@@ -91,11 +91,12 @@ local function buildPanel(playerGui: PlayerGui)
 	gui.Name = "Settings"
 	gui.ResetOnSpawn = false
 	gui.DisplayOrder = 5
+	gui.IgnoreGuiInset = true -- Knöpfe in der Topbar-Zeile (rechts ist sie auf allen Geräten frei)
 
 	local gear = Instance.new("TextButton")
 	gear.Name = "Gear"
 	gear.AnchorPoint = Vector2.new(1, 0)
-	gear.Position = UDim2.new(1, -12, 0, 64)
+	gear.Position = UDim2.new(1, -12, 0, 12)
 	gear.Size = UDim2.fromOffset(44, 44)
 	gear.BackgroundColor3 = SKY
 	gear.Text = "⚙"
@@ -108,7 +109,7 @@ local function buildPanel(playerGui: PlayerGui)
 
 	local panel = Instance.new("Frame")
 	panel.AnchorPoint = Vector2.new(1, 0)
-	panel.Position = UDim2.new(1, -12, 0, 114)
+	panel.Position = UDim2.new(1, -12, 0, 64)
 	panel.Size = UDim2.fromOffset(240, 196)
 	panel.BackgroundColor3 = PANEL
 	panel.BackgroundTransparency = 0.04

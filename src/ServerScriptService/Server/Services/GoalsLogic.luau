@@ -109,6 +109,15 @@ local ACH: { AchRule } = {
 	{ id = "advent", name = "Advent fan", test = function(d) return d.advent.n >= WindConfig.ADVENT_ACH end }, -- M8
 	-- Geheim: nur über unlockSecret (mit dem Auto aufs Laufband in der AFK-Lounge)
 	{ id = "cardio", name = "Car-dio", test = function(_d) return false end },
+	-- M16: alle Mutationen einmal entdeckt (Index voll)
+	{ id = "dex", name = "Mutation hunter", test = function(d)
+		for _, m in WindConfig.MUTATIONS do
+			if not d.dex[m.id] then
+				return false
+			end
+		end
+		return true
+	end },
 }
 
 -- M15: Promo-Code einlösen (Großschreibung egal, Leerzeichen am Rand egal). Liefert (ok, Meldung, Betrag).

@@ -25,6 +25,7 @@ local GoalsLogic = require(script.Parent.GoalsLogic)
 local GullService = require(script.Parent.GullService)
 local LeaderboardService = require(script.Parent.LeaderboardService)
 local ManagerLogic = require(script.Parent.ManagerLogic)
+local MutationLogic = require(script.Parent.MutationLogic)
 local ParkLogic = require(script.Parent.ParkLogic)
 local ParkVisuals = require(script.Parent.ParkVisuals)
 local PlotService = require(script.Parent.PlotService)
@@ -57,6 +58,8 @@ type Park = {
 	jsonAt: number, -- M10: os.clock() der letzten JSON-Attribute (publish)
 	playStart: number, -- Spielzeit-Geschenke: Serverzeit des Beitritts
 	playTier: number, -- nächste Geschenkstufe (ab 1)
+	mutSeen: number, -- M16: Turbinenzahl im letzten Takt (−1: neu, für Golden beim Bau)
+	friends: number, -- M16: Freunde im Server (Ertragsbonus)
 }
 
 local ParkService = {}
@@ -108,6 +111,7 @@ local function syncModels(park: Park)
 		local job = park.rt.jobs[i]
 		TurbineBuilder.setStatus(model :: Model, t.cond, t.down, job ~= nil and job.active)
 		TurbineBuilder.paint(model :: Model, skin)
+		TurbineBuilder.mutate(model :: Model, MutationLogic.get(t.mut))
 	end
 end
 
@@ -262,6 +266,13 @@ local function publish(player: Player, park: Park, ticking: boolean)
 	setAttr(player, "AdventOpen", if data.advent.y == adventYear then data.advent.n else 0)
 	setAttr(player, "AdventReady", GoalsLogic.doorsReady(data, now))
 	setAttr(player, "Worth", GoalsLogic.worth(data))
+	-- M16: Mutationen, Index, Boost (Rush/Freunde)
+	setAttr(player, "MutFactor", math.round(TurbineEconomy.mutFactor(data.turbines) * 100) / 100)
+	setAttr(player, "Friends", park.friends)
+	if slow then
+		setAttr(player, "Dex", HttpService:JSONEncode(data.dex))
+		setAttr(player, "MutCounts", HttpService:JSONEncode(MutationLogic.counts(data)))
+	end
 end
 
 -- Sitzungsdaten für den Soft-Launch (Abnahme M5); Analytics darf das Spiel nie stören.
@@ -271,6 +282,25 @@ local function logEvent(player: Player, name: string, value: number?)
 	end)
 end
 
+-- M16: neue Mutation melden; seltene an alle im Server (Hype wie bei Trend-Spielen)
+local function announceMutation(player: Player, index: number, id: string)
+	local m = MutationLogic.get(id)
+	if not m then
+		return
+	end
+	Remotes.event("Notify"):FireClient(player, ("Turbine #%d mutated: %s! (×%s income)"):format(index, string.upper(m.name),
+		tostring(m.mul)), "success")
+	if WindConfig.MUT_ANNOUNCE[id] then
+		for other in parks do
+			if other ~= player then
+				Remotes.event("Notify"):FireClient(other, ("%s just got a %s turbine!"):format(player.DisplayName,
+					string.upper(m.name)), "info")
+			end
+		end
+	end
+	logEvent(player, "Mutation_" .. id)
+end
+
 -- Park-Laufzeit und Modelle neu (nach Repowering oder Standortwechsel im selben Server)
 local function resetPark(park: Park)
 	for _, model in park.models do
@@ -278,6 +308,7 @@ local function resetPark(park: Park)
 	end
 	park.models, park.rt = {}, ParkLogic.newRuntime()
 	park.income, park.mgrLog, park.mgrGoal = 0, "", ""
+	park.mutSeen = -1 -- Turbinen am neuen Standort sind nicht „neu gebaut“
 end
 
 -- Repowering ausführen (Knopf oder Autopilot): Spielstand zurücksetzen, Park-Laufzeit und Modelle neu.
@@ -379,6 +410,8 @@ local function onAssigned(player: Player, plot: Model)
 		jsonAt = 0,
 		playStart = Workspace:GetServerTimeNow(),
 		playTier = 1,
+		mutSeen = -1,
+		friends = 0,
 	}
 	parks[player] = park
 	if WindConfig.SKIN_PASS_ID ~= 0 then
@@ -833,6 +866,50 @@ function ParkService.init()
 		end
 	end)
 
+	-- M16: Freunde im Server zählen (IsFriendsWith fragt das Web: einmal je Paar, Ergebnis gemerkt), alle 20 s
+	task.spawn(function()
+		local known: { [string]: boolean } = {}
+		while true do
+			local present: { Player } = {} -- Schnappschuss: IsFriendsWith wartet, parks kann sich dabei ändern
+			for player in parks do
+				table.insert(present, player)
+			end
+			for _, player in present do
+				local park = parks[player]
+				if not park then
+					continue
+				end
+				local count = 0
+				for _, other in present do
+					if other ~= player then
+						local a, b = math.min(player.UserId, other.UserId), math.max(player.UserId, other.UserId)
+						local key = a .. ":" .. b
+						if known[key] == nil then
+							local ok, friends = pcall(function()
+								return player:IsFriendsWithAsync(other.UserId)
+							end)
+							if ok then
+								known[key] = friends == true
+							end
+						end
+						if known[key] then
+							count += 1
+						end
+					end
+				end
+				if parks[player] == park and park.friends ~= count then
+					if count > park.friends then
+						Remotes.event("Notify"):FireClient(player, ("Friend boost: +%d %% income with %d friend%s here!")
+							:format(math.round(WindConfig.FRIEND_BOOST * math.min(count, WindConfig.FRIEND_MAX) * 100), count,
+								if count == 1 then "" else "s"), "success")
+					end
+					park.friends = count
+				end
+			end
+			task.wait(20)
+		end
+	end)
+
 	local function stormText(park: Park): string
 		return ("Storm! Turbines shut down above %d m/s, wear is high and %s."):format(math.floor(Tech.cutOut(park.data)),
 			if park.data.heli > 0 then "the helicopter works at half speed" else "crews stay in port")
@@ -878,6 +955,7 @@ function ParkService.init()
 					w.fired = nil
 				end
 			end
+			local rushOn = MutationLogic.rush(os.time())
 			for player, park in parks do
 				local ok, err = pcall(function()
 					local weather = weathers[park.data.site]
@@ -893,6 +971,7 @@ function ParkService.init()
 						rng = rng,
 						hour = weather.hour,
 						h2Price = weather.h2Price,
+						boost = MutationLogic.boost(park.friends, rushOn),
 					}
 					local fired = weather.fired
 					if exposed and fired == "defect" then
@@ -908,6 +987,23 @@ function ParkService.init()
 					local income, broken, lapsed = ParkLogic.tick(park.data, park.rt, env, dt)
 					if lapsed then
 						Remotes.event("Notify"):FireClient(player, "Insurance ended: not enough money for the premium.", "error")
+					end
+					local hits
+					hits, park.mutSeen = MutationLogic.step(park.data, park.mutSeen,
+						{ storm = env.storm, hour = weather.hour, rush = rushOn }, dt, rng, ParkLogic.repairing(park.rt))
+					-- nur Studio: Spieler-Attribut DebugMut = "<id>" mutiert die erste Turbine ohne Mutation (Test per MCP)
+					local debugMut = if studio then player:GetAttribute("DebugMut") else nil
+					if type(debugMut) == "string" then
+						player:SetAttribute("DebugMut", nil)
+						for i, t in park.data.turbines do
+							if not t.mut and MutationLogic.apply(park.data, i, debugMut) then
+								table.insert(hits, { index = i, id = debugMut })
+								break
+							end
+						end
+					end
+					for _, hit in hits do
+						announceMutation(player, hit.index, hit.id)
 					end
 					park.away = ParkLogic.awayTick(park.data, dt)
 					park.solar = TurbineEconomy.solarMw(park.data.pv, weather.hour, env.storm)

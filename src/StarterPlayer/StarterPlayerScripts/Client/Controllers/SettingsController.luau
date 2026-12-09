@@ -13,11 +13,16 @@ local Remotes = require(Shared.Remotes)
 
 local SettingsController = {}
 
-local PANEL = Color3.fromRGB(16, 20, 26)
-local ACCENT = Color3.fromRGB(38, 198, 178)
-local TEXT = Color3.fromRGB(236, 240, 245)
-local MUTED = Color3.fromRGB(90, 98, 110)
-local FONT_BOLD = Enum.Font.BuilderSansBold
+-- Gleiche Simulator-Optik wie HudController: satte Flächen mit Verlauf, dicker dunkler Rand, weiße Schrift mit Kontur
+local PANEL = Color3.fromRGB(52, 72, 196)
+local ACCENT = Color3.fromRGB(64, 206, 76)
+local SKY = Color3.fromRGB(48, 160, 245)
+local ORANGE = Color3.fromRGB(255, 150, 28)
+local TEXT = Color3.fromRGB(255, 255, 255)
+local MUTED = Color3.fromRGB(128, 134, 150)
+local OUTLINE = Color3.fromRGB(16, 20, 54)
+local FONT_BOLD = Enum.Font.FredokaOne
+local SHADE = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(196, 196, 210))
 local MUSIC_VOLUME, SFX_VOLUME = 0.25, 0.6
 
 local musicOn, sfxOn = true, true
@@ -45,6 +50,8 @@ local function play(name: string)
 	end
 end
 
+SettingsController.play = play -- M16: EventController (Mutation, Wind Rush)
+
 local function startMusic()
 	local list = WindConfig.SOUNDS.music
 	local index = math.random(#list)
@@ -65,6 +72,20 @@ local function corner(parent: Instance, r: number)
 	c.Parent = parent
 end
 
+-- Dicker Rand plus Verlauf (oben heller); Schriftkontur setzt der Aufrufer
+local function chunky(parent: GuiObject, r: number)
+	corner(parent, r)
+	local s = Instance.new("UIStroke")
+	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	s.Color = OUTLINE
+	s.Thickness = 3
+	s.Parent = parent
+	local g = Instance.new("UIGradient")
+	g.Color = SHADE
+	g.Rotation = 90
+	g.Parent = parent
+end
+
 local function buildPanel(playerGui: PlayerGui)
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "Settings"
@@ -76,24 +97,24 @@ local function buildPanel(playerGui: PlayerGui)
 	gear.AnchorPoint = Vector2.new(1, 0)
 	gear.Position = UDim2.new(1, -12, 0, 64)
 	gear.Size = UDim2.fromOffset(44, 44)
-	gear.BackgroundColor3 = PANEL
-	gear.BackgroundTransparency = 0.15
+	gear.BackgroundColor3 = SKY
 	gear.Text = "⚙"
 	gear.TextSize = 26
 	gear.TextColor3 = TEXT
+	gear.TextStrokeColor3, gear.TextStrokeTransparency = OUTLINE, 0
 	gear.Font = FONT_BOLD
 	gear.Parent = gui
-	corner(gear, 12)
+	chunky(gear, 12)
 
 	local panel = Instance.new("Frame")
 	panel.AnchorPoint = Vector2.new(1, 0)
 	panel.Position = UDim2.new(1, -12, 0, 114)
 	panel.Size = UDim2.fromOffset(240, 196)
 	panel.BackgroundColor3 = PANEL
-	panel.BackgroundTransparency = 0.08
+	panel.BackgroundTransparency = 0.04
 	panel.Visible = false
 	panel.Parent = gui
-	corner(panel, 12)
+	chunky(panel, 16)
 	local pad = Instance.new("UIPadding")
 	for _, side in { "PaddingTop", "PaddingBottom", "PaddingLeft", "PaddingRight" } do
 		(pad :: any)[side] = UDim.new(0, 10)
@@ -111,8 +132,9 @@ local function buildPanel(playerGui: PlayerGui)
 		b.Font = FONT_BOLD
 		b.TextSize = 18
 		b.TextColor3 = TEXT
+		b.TextStrokeColor3, b.TextStrokeTransparency = OUTLINE, 0
 		b.Parent = panel
-		corner(b, 8)
+		chunky(b, 10)
 		local function render()
 			b.Text = ("%s: %s"):format(label, if get() then "ON" else "OFF")
 			b.BackgroundColor3 = if get() then ACCENT else MUTED
@@ -134,26 +156,27 @@ local function buildPanel(playerGui: PlayerGui)
 	local box = Instance.new("TextBox")
 	box.LayoutOrder = 3
 	box.Size = UDim2.new(1, 0, 0, 36)
-	box.BackgroundColor3 = Color3.fromRGB(30, 36, 44)
+	box.BackgroundColor3 = Color3.fromRGB(22, 28, 86)
 	box.PlaceholderText = "Enter code"
 	box.Text = ""
 	box.ClearTextOnFocus = false
 	box.Font = FONT_BOLD
 	box.TextSize = 18
 	box.TextColor3 = TEXT
-	box.PlaceholderColor3 = MUTED
+	box.PlaceholderColor3 = Color3.fromRGB(170, 180, 230)
 	box.Parent = panel
-	corner(box, 8)
+	chunky(box, 10)
 	local redeem = Instance.new("TextButton")
 	redeem.LayoutOrder = 4
 	redeem.Size = UDim2.new(1, 0, 0, 36)
-	redeem.BackgroundColor3 = Color3.fromRGB(255, 205, 96)
+	redeem.BackgroundColor3 = ORANGE
 	redeem.Text = "Redeem code"
 	redeem.Font = FONT_BOLD
 	redeem.TextSize = 18
-	redeem.TextColor3 = PANEL
+	redeem.TextColor3 = TEXT
+	redeem.TextStrokeColor3, redeem.TextStrokeTransparency = OUTLINE, 0
 	redeem.Parent = panel
-	corner(redeem, 8)
+	chunky(redeem, 10)
 	local function send()
 		local code = box.Text
 		if #code > 0 and #code <= 32 then

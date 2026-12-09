@@ -39,6 +39,7 @@ export type Env = {
 	rng: Random?,
 	hour: number?, -- Spielstunde 0..24 für das Solarfeld (fehlt: keine Sonne)
 	h2Price: number?, -- M7: cr je kg (fehlt: Mittelwert)
+	boost: number?, -- M16: Wind Rush × Freunde-Bonus (fehlt: 1)
 }
 
 type Turbine = WindSchema.Turbine
@@ -491,6 +492,7 @@ function ParkLogic.tick(data: Data, rt: Runtime, env: Env, dt: number): (number,
 	data.h2 = math.min(WindConfig.MAX_H2, data.h2 + toH2 * dt / WindConfig.HOUR_S * h2PerMwh)
 	local paid = export + curtailed * Tech.curtailPay(data) -- Pumpspeicher bezahlt Abgeregeltes anteilig
 	local perSecond = paid * WindConfig.EUR_PER_MWS * sellPrice * saleMul * GoalsLogic.bonus(data)
+		* TurbineEconomy.mutFactor(view) * (env.boost or 1)
 	data.money += perSecond * dt
 	data.earned += perSecond * dt
 

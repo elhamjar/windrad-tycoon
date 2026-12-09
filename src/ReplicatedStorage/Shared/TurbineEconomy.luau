@@ -12,7 +12,7 @@ export type UpgradeKind = "rotor" | "gen" | "tower" | "cable"
 	| "lep" | "kolk" | "cms" | "port" | "heli" | "wake" | "lidar" | "soft" | "tune" | "pv" | "bat" -- M6: WindConfig.EXTRAS
 	| "ely" | "area" -- M7
 -- Eine Turbine in Reparatur übergibt der Aufrufer als down = true.
-type Turbine = { cond: number, down: boolean, ins: boolean? }
+type Turbine = { cond: number, down: boolean, ins: boolean?, mut: string? }
 
 local UPGRADE_COSTS: { [string]: { number } } = {
 	rotor = WindConfig.ROTOR_COST,
@@ -120,6 +120,28 @@ function TurbineEconomy.parkMw(turbines: { Turbine }, mw: number, pf: number, st
 		prod += mw * pf * wake * PowerCurve.efficiency(t.cond, t.down)
 	end
 	return prod
+end
+
+-- M16: Faktor einer Mutation (keine oder unbekannte: 1).
+local MUT_MUL: { [string]: number } = {}
+for _, m in WindConfig.MUTATIONS do
+	MUT_MUL[m.id] = m.mul
+end
+function TurbineEconomy.mutMul(id: string?): number
+	return if id then MUT_MUL[id] or 1 else 1
+end
+
+-- M16: Ertragsfaktor aus Mutationen = Mittel der Faktoren aller laufenden Turbinen (keine läuft: 1).
+-- Wirkt nach der Netzgrenze (wie ein höherer Wert des Stroms), damit eine Mutation immer spürbar ist.
+function TurbineEconomy.mutFactor(turbines: { Turbine }): number
+	local sum, n = 0, 0
+	for _, t in turbines do
+		if not t.down then
+			sum += TurbineEconomy.mutMul(t.mut)
+			n += 1
+		end
+	end
+	return if n > 0 then sum / n else 1
 end
 
 -- Ertrag des Parks je s ohne Batterie und Solar, gedeckelt auf den Netzanschluss.

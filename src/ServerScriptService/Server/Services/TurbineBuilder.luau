@@ -168,12 +168,78 @@ function TurbineBuilder.paint(model: Model, skin: { id: string, body: Color3, bl
 		return
 	end
 	model:SetAttribute("Skin", skin.id)
+	model:SetAttribute("Mut", nil) -- mutate() färbt die Blätter danach wieder
 	for _, p in model:GetChildren() do
 		if p:IsA("BasePart") and p.Name ~= "Light" and not CollectionService:HasTag(p, "AviationLight") then
 			p.Color = if p.Name == "Blade" then skin.blade elseif p.Name == "Foundation" then skin.base else skin.body
 			p.Reflectance = skin.shine or 0
 		end
 	end
+end
+
+-- M16: Mutation zeigen: Blätter leuchten in der Mutationsfarbe, Funken an der Nabe, Schild „RAINBOW ×8“ über der Gondel.
+-- Ohne Mutation: Effekte weg, Lackierung wird beim nächsten paint() wieder aufgetragen. Attribut Mut gegen Doppelarbeit;
+-- der Client spielt bei einer neuen Mutation einen Effekt ab (EventController) und lässt Rainbow-Blätter die Farbe wechseln.
+function TurbineBuilder.mutate(model: Model, mut: { id: string, name: string, mul: number, color: Color3 }?)
+	local id = if mut then mut.id else ""
+	if (model:GetAttribute("Mut") or "") == id and model:GetAttribute("Mut") ~= nil then
+		return
+	end
+	model:SetAttribute("Mut", id)
+	for _, name in { "MutFx", "MutTag" } do
+		local old = model:FindFirstChild(name, true)
+		if old then
+			old:Destroy()
+		end
+	end
+	local hub = model:FindFirstChild("Hub") :: BasePart?
+	for _, p in model:GetChildren() do
+		if p:IsA("BasePart") and p.Name == "Blade" then
+			if mut then
+				p.Color = mut.color
+				p.Material = Enum.Material.Neon
+			elseif p.Material == Enum.Material.Neon then -- war mutiert: Lackierung neu auftragen lassen
+				p.Material = Enum.Material.SmoothPlastic
+				model:SetAttribute("Skin", nil)
+			end
+			if mut and mut.id == "rainbow" then
+				CollectionService:AddTag(p, "RainbowBlade")
+			else
+				CollectionService:RemoveTag(p, "RainbowBlade")
+			end
+		end
+	end
+	if not mut or not hub then
+		return
+	end
+	local fx = Instance.new("ParticleEmitter")
+	fx.Name = "MutFx"
+	fx.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	fx.Color = ColorSequence.new(mut.color)
+	fx.LightEmission = 1
+	fx.Size = NumberSequence.new(1.2, 0)
+	fx.Lifetime = NumberRange.new(0.8, 1.4)
+	fx.Rate = 6
+	fx.Speed = NumberRange.new(2, 4)
+	fx.SpreadAngle = Vector2.new(180, 180)
+	fx.Parent = hub
+	local tag = Instance.new("BillboardGui")
+	tag.Name = "MutTag"
+	tag.Size = UDim2.fromScale(12, 2.4)
+	tag.StudsOffset = Vector3.new(0, 7, 0)
+	tag.MaxDistance = 160
+	tag.LightInfluence = 0
+	local text = Instance.new("TextLabel")
+	text.Size = UDim2.fromScale(1, 1)
+	text.BackgroundTransparency = 1
+	text.Font = Enum.Font.FredokaOne
+	text.TextScaled = true
+	text.Text = ("%s ×%s"):format(string.upper(mut.name), tostring(mut.mul))
+	text.TextColor3 = mut.color
+	text.TextStrokeTransparency = 0
+	text.TextStrokeColor3 = Color3.fromRGB(20, 20, 30)
+	text.Parent = tag
+	tag.Parent = hub
 end
 
 -- Statusfarbe: ausgefallen rot, in Reparatur blau, verschlissen (< 40 %) gelb, sonst grün.

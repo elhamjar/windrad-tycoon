@@ -393,4 +393,26 @@ WindConfig.LB_STORE = "LifetimeEarned_v1"
 WindConfig.LB_REFRESH_S = 120
 WindConfig.LB_SIZE = 10
 
+-- M16: Mutationen je Turbine (Trend-Mechanik wie Grow a Garden): eine Turbine trägt höchstens eine, eine höhere ersetzt
+-- eine niedrigere. mul wirkt auf den Ertrag (Mittel über laufende Turbinen, nach der Netzgrenze). Kein bezahlter Zufall.
+-- rate: Chance je laufender Turbine und Sekunde, solange die Quelle aktiv ist; build: Chance je neu gebauter Turbine.
+export type Mutation = { id: string, name: string, mul: number, color: Color3, source: string, how: string, rate: number }
+WindConfig.MUTATIONS = {
+	{ id = "golden", name = "Golden", mul = 2, color = Color3.fromRGB(255, 200, 40), source = "build", how = "3 % chance on every new turbine", rate = 0.03 },
+	{ id = "charged", name = "Charged", mul = 3, color = Color3.fromRGB(70, 200, 255), source = "storm", how = "lightning during storms", rate = 1 / 700 },
+	{ id = "aurora", name = "Aurora", mul = 4, color = Color3.fromRGB(120, 255, 170), source = "night", how = "rare at night (9 pm – 5 am)", rate = 1 / 25000 },
+	{ id = "rainbow", name = "Rainbow", mul = 8, color = Color3.fromRGB(255, 90, 220), source = "rush", how = "very rare during a Wind Rush", rate = 1 / 15000 },
+} :: { Mutation }
+WindConfig.MUT_NIGHT_FROM, WindConfig.MUT_NIGHT_TO = 21, 5
+WindConfig.MUT_ANNOUNCE = { rainbow = true, aurora = true } -- an alle Spieler im Server melden
+
+-- M16: Wind Rush, ein weltweites Ereignis zur festen Uhrzeit (os.time, für alle Server gleich): alle RUSH_EVERY s für RUSH_S s
+-- doppelter Ertrag und Rainbow-Chance. Der Client rechnet den Countdown aus derselben Uhr.
+WindConfig.RUSH_EVERY = 1200
+WindConfig.RUSH_S = 150
+WindConfig.RUSH_MUL = 2
+-- M16: Freunde im Server: je Freund +FRIEND_BOOST Ertrag, höchstens FRIEND_MAX Freunde
+WindConfig.FRIEND_BOOST = 0.1
+WindConfig.FRIEND_MAX = 3
+
 return WindConfig

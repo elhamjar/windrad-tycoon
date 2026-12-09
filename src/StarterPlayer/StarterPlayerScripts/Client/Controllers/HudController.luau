@@ -34,26 +34,30 @@ local HudController = {}
 -- M13: Upgrades-Panel auf einem Tab öffnen (Markt-Prompts, NPC-Dialoge); start() setzt die echte Funktion.
 HudController.openUpgrades = function(_tab: string?) end
 
--- Design-Tokens: eine Fläche, ein Akzent (Wind-Türkis), gedämpfte Zweitknöpfe, feine Linien statt Füllungen
-local PANEL = Color3.fromRGB(16, 20, 26) -- einzige Flächenfarbe (Panels, Hinweis, Meldung)
-local PANEL_ALPHA = 0.15
-local RAISED = Color3.fromRGB(40, 47, 57) -- Zweitknöpfe, Balkenspur
-local STROKE = Color3.fromRGB(255, 255, 255) -- 1-px-Rand, fast durchsichtig
-local STROKE_ALPHA = 0.88
-local BUTTON = Color3.fromRGB(38, 198, 178) -- Akzent: aktive Hauptknöpfe (showPanel vergleicht damit)
-local BUTTON_OFF = Color3.fromRGB(32, 36, 44) -- gesperrt: dunkel, ohne Akzent
-local TEXT = Color3.fromRGB(236, 240, 245)
-local MUTED = Color3.fromRGB(148, 158, 172) -- Beschriftungen, gesperrter Knopftext
-local DARK_TEXT = Color3.fromRGB(6, 30, 28) -- Text auf Akzent (Kontrast > 7:1)
-local GOLD = Color3.fromRGB(255, 205, 96) -- Vorhersage/Warnung
-local SUCCESS = Color3.fromRGB(56, 196, 120)
-local INFO = Color3.fromRGB(96, 164, 255)
-local DANGER = Color3.fromRGB(238, 92, 96) -- Text auf dunkler Fläche, Fehler-Rand
-local BADGE = Color3.fromRGB(214, 52, 64) -- Zählerpunkt, dunkler für weiße Ziffern (≈ 4.7:1)
-local FONT = Enum.Font.BuilderSansMedium
-local FONT_BOLD = Enum.Font.BuilderSansBold
-local RADIUS = 12 -- Panels, Knöpfe
-local RADIUS_SM = 10 -- Hinweis, Meldung
+-- Design-Tokens im Simulator-Stil: satte Flächen mit Verlauf (oben heller), dicker dunkler Rand,
+-- Knöpfe nach Rolle gefärbt (Kaufen grün, Umschalter himmelblau, Ausbau orange), weiße Schrift mit dunkler Kontur.
+local PANEL = Color3.fromRGB(52, 72, 196) -- Indigo: Panels, Hinweis
+local PANEL_ALPHA = 0.04
+local RAISED = Color3.fromRGB(22, 28, 86) -- Balkenspur
+local OUTLINE = Color3.fromRGB(16, 20, 54) -- dicker Rand und Textkontur überall
+local OUTLINE_W = 3
+local BUTTON = Color3.fromRGB(64, 206, 76) -- Hauptknöpfe (Kaufen), aktiver Tab
+local SECONDARY = Color3.fromRGB(48, 160, 245) -- Panel-Umschalter
+local ORANGE = Color3.fromRGB(255, 150, 28) -- Ausbauten, Reparatur
+local BUTTON_OFF = Color3.fromRGB(128, 134, 150) -- gesperrt: grau
+local TEXT = Color3.fromRGB(255, 255, 255)
+local MUTED = Color3.fromRGB(205, 215, 255) -- Beschriftungen (mit Kontur lesbar auf Indigo)
+local GOLD = Color3.fromRGB(255, 210, 70) -- Vorhersage/Warnung
+local SUCCESS = Color3.fromRGB(46, 190, 90)
+local INFO = Color3.fromRGB(40, 140, 240)
+local DANGER = Color3.fromRGB(240, 70, 80) -- Fehler (Text und Meldung)
+local BADGE = Color3.fromRGB(230, 36, 56) -- Zählerpunkt
+local FONT = Enum.Font.BuilderSansBold
+local FONT_BOLD = Enum.Font.FredokaOne -- Überschriften, Knöpfe, Zahlen
+local RADIUS = 16 -- Panels, Knöpfe
+local RADIUS_SM = 14 -- Hinweis
+-- Verlauf multipliziert die Grundfarbe: oben volle Farbe, unten dunkler; färbt so jede Rolle ohne eigene Sequenz
+local SHADE = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(196, 196, 210))
 local PAD = 12 -- Innenabstand waagerecht; senkrecht 8 (Höhenrechnung in layout())
 local GAP = 8 -- Abstand in Listen und Rastern
 local TOUCH = 64 -- Höhe der Knöpfe (≥ 56 px)
@@ -133,9 +137,16 @@ local function stroke(parent: Instance, color: Color3, transparency: number): UI
 	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	s.Color = color
 	s.Transparency = transparency
-	s.Thickness = 1
+	s.Thickness = OUTLINE_W
 	s.Parent = parent
 	return s
+end
+
+local function shade(parent: Instance)
+	local g = Instance.new("UIGradient")
+	g.Color = SHADE
+	g.Rotation = 90 -- oben nach unten
+	g.Parent = parent
 end
 
 local function padding(parent: Instance, x: number, y: number)
@@ -152,6 +163,8 @@ local function label(parent: Instance, size: UDim2, textSize: number): TextLabel
 	l.Font = FONT
 	l.TextSize = textSize
 	l.TextColor3 = TEXT
+	l.TextStrokeColor3 = OUTLINE -- weiße Schrift mit dunkler Kontur liest sich auf jeder Fläche
+	l.TextStrokeTransparency = 0
 	l.TextXAlignment = Enum.TextXAlignment.Left
 	l.Parent = parent
 	return l
@@ -160,26 +173,33 @@ end
 -- Gamepad-Auswahlring für alle HUD-Knöpfe (Vorlage, wird nicht selbst eingehängt)
 local selectionRing = Instance.new("Frame")
 selectionRing.BackgroundTransparency = 1
-selectionRing.Size = UDim2.new(1, 8, 1, 8)
-selectionRing.Position = UDim2.fromOffset(-4, -4)
-corner(selectionRing, RADIUS + 4)
-stroke(selectionRing, TEXT, 0).Thickness = 2
+selectionRing.Size = UDim2.new(1, 12, 1, 12)
+selectionRing.Position = UDim2.fromOffset(-6, -6)
+corner(selectionRing, RADIUS + 6)
+stroke(selectionRing, TEXT, 0)
 
 local PRESS = TweenInfo.new(0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+local BOUNCE = TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
 
+-- Attribut Active: Knopf ist aktiv und farbig (showPanel wählt damit per Gamepad den ersten aktiven Knopf)
 local function button(parent: Instance, width: number, onClick: () -> ()): TextButton
 	local b = Instance.new("TextButton")
 	b.Size = UDim2.fromOffset(width, TOUCH)
 	b.BackgroundColor3 = BUTTON
 	b.AutoButtonColor = false -- Hover/Druck übernehmen Overlay und UIScale unten
 	b.Font = FONT_BOLD
-	b.TextSize = 17
-	b.TextColor3 = DARK_TEXT
+	b.TextSize = 18
+	b.TextColor3 = TEXT
+	b.TextStrokeColor3 = OUTLINE
+	b.TextStrokeTransparency = 0
 	b.SelectionImageObject = selectionRing
+	b:SetAttribute("Active", true)
 	b.Parent = parent
 	corner(b, RADIUS)
-	stroke(b, STROKE, STROKE_ALPHA)
-	-- Hover: heller Schleier; Druck: kurz auf 96 %. Nur bei Eingabe, keine Tweens pro Frame.
+	stroke(b, OUTLINE, 0)
+	shade(b)
+	-- Hover: heller Schleier und 105 %; Druck: Quetschen auf 92 %, beim Loslassen federnd zurück.
+	-- Nur bei Eingabe, keine Tweens pro Frame.
 	local hover = Instance.new("Frame")
 	hover.Size = UDim2.fromScale(1, 1)
 	hover.BackgroundColor3 = Color3.new(1, 1, 1)
@@ -188,20 +208,25 @@ local function button(parent: Instance, width: number, onClick: () -> ()): TextB
 	corner(hover, RADIUS)
 	local scale = Instance.new("UIScale")
 	scale.Parent = b
+	local hovered = false
 	b.InputBegan:Connect(function(input: InputObject)
 		local t = input.UserInputType
 		if t == Enum.UserInputType.MouseMovement and b.BackgroundColor3 ~= BUTTON_OFF then
-			TweenService:Create(hover, PRESS, { BackgroundTransparency = 0.9 }):Play()
+			hovered = true
+			TweenService:Create(hover, PRESS, { BackgroundTransparency = 0.85 }):Play()
+			TweenService:Create(scale, PRESS, { Scale = 1.05 }):Play()
 		elseif t == Enum.UserInputType.MouseButton1 or t == Enum.UserInputType.Touch then
-			TweenService:Create(scale, PRESS, { Scale = 0.96 }):Play()
+			TweenService:Create(scale, PRESS, { Scale = 0.92 }):Play()
 		end
 	end)
 	b.InputEnded:Connect(function(input: InputObject)
 		local t = input.UserInputType
 		if t == Enum.UserInputType.MouseMovement then
+			hovered = false
 			TweenService:Create(hover, PRESS, { BackgroundTransparency = 1 }):Play()
-		elseif t == Enum.UserInputType.MouseButton1 or t == Enum.UserInputType.Touch then
 			TweenService:Create(scale, PRESS, { Scale = 1 }):Play()
+		elseif t == Enum.UserInputType.MouseButton1 or t == Enum.UserInputType.Touch then
+			TweenService:Create(scale, BOUNCE, { Scale = if hovered and b.BackgroundColor3 ~= BUTTON_OFF then 1.05 else 1 }):Play()
 		end
 	end)
 	b.Activated:Connect(function()
@@ -212,10 +237,17 @@ local function button(parent: Instance, width: number, onClick: () -> ()): TextB
 	return b
 end
 
--- Zweitknopf (Panel-Umschalter): gedämpft statt Akzent, bleibt immer aktiv
+-- Zweitknopf (Panel-Umschalter): himmelblau, bleibt immer aktiv
 local function secondary(b: TextButton)
-	b.BackgroundColor3 = RAISED
+	b.BackgroundColor3 = SECONDARY
 	b.TextColor3 = TEXT
+	b:SetAttribute("Active", false)
+end
+
+-- Ausbau-Rolle: orange statt grün, wenn aktiv (setEnabled liest OnColor)
+local function upgradeRole(b: TextButton)
+	b:SetAttribute("OnColor", ORANGE)
+	b.BackgroundColor3 = ORANGE
 end
 
 local function panel(parent: Instance): Frame
@@ -224,26 +256,26 @@ local function panel(parent: Instance): Frame
 	f.BackgroundTransparency = PANEL_ALPHA
 	f.Parent = parent
 	corner(f, RADIUS)
-	stroke(f, STROKE, STROKE_ALPHA)
+	stroke(f, OUTLINE, 0)
+	shade(f)
 	padding(f, PAD, GAP)
 	return f
 end
 
 -- Zähler hängt über der Ecke, damit er den schmalen Knopftext nicht verdeckt
 local function newBadge(parent: GuiObject): TextLabel
-	-- Kleiner roter Punkt mit Zahl; Ring in Flächenfarbe trennt ihn vom Knopf
-	local b = label(parent, UDim2.fromOffset(20, 20), 12)
+	-- Runder roter Punkt mit Zahl; weißer Ring trennt ihn von jeder Knopffarbe
+	local b = label(parent, UDim2.fromOffset(24, 24), 14)
 	b.AnchorPoint = Vector2.new(1, 0)
-	b.Position = UDim2.new(1, 6, 0, -6)
+	b.Position = UDim2.new(1, 8, 0, -8)
 	b.ZIndex = 2
 	b.Font = FONT_BOLD
 	b.TextXAlignment = Enum.TextXAlignment.Center
-	b.TextColor3 = Color3.new(1, 1, 1)
 	b.BackgroundColor3 = BADGE
 	b.BackgroundTransparency = 0
 	b.Visible = false
-	corner(b, 10)
-	stroke(b, PANEL, 0).Thickness = 2
+	corner(b, 12)
+	stroke(b, TEXT, 0).Thickness = 2
 	return b
 end
 
@@ -263,9 +295,15 @@ local function setEnabled(b: TextButton, enabled: boolean)
 		if hover then
 			hover.BackgroundTransparency = 1 -- Schleier weg, falls der Knopf unter der Maus gesperrt wird
 		end
+		local scale = b:FindFirstChildOfClass("UIScale")
+		if scale then
+			scale.Scale = 1 -- kein Hover-Wachstum auf gesperrten Knöpfen
+		end
 	end
-	b.BackgroundColor3 = if enabled then BUTTON else BUTTON_OFF
-	b.TextColor3 = if enabled then DARK_TEXT else MUTED
+	local on = b:GetAttribute("OnColor")
+	b.BackgroundColor3 = if not enabled then BUTTON_OFF elseif typeof(on) == "Color3" then on else BUTTON
+	b.TextColor3 = TEXT
+	b:SetAttribute("Active", enabled)
 end
 
 -- Senkrechte Liste, die scrollt, wenn das Panel zu niedrig ist
@@ -407,25 +445,41 @@ function HudController.start()
 		l.TextColor3 = MUTED
 		return l
 	end
-	local money = label(stats, UDim2.new(1, 0, 0, 32), 30)
+	local money = label(stats, UDim2.new(1, 0, 0, 38), 36)
 	money.Font = FONT_BOLD
+	money.TextColor3 = GOLD
+	-- Kurzer „Pop“, wenn das Geld steigt; höchstens 2/s, ein Tween auf einem UIScale
+	local moneyScale = Instance.new("UIScale")
+	moneyScale.Parent = money
+	local POP = TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, 0, true)
+	local lastMoney, lastPop = num("Money"), 0
+	player:GetAttributeChangedSignal("Money"):Connect(function()
+		local now = num("Money")
+		if now > lastMoney and os.clock() - lastPop >= 0.5 then
+			lastPop = os.clock()
+			TweenService:Create(moneyScale, POP, { Scale = 1.12 }):Play()
+		end
+		lastMoney = now
+	end)
 	local income = label(stats, UDim2.new(1, 0, 0, 18), 16)
 	income.Font = FONT_BOLD
 	income.TextColor3 = BUTTON
 	income.LayoutOrder = 1
 	local wind = caption(2)
 	local barBack = Instance.new("Frame")
-	barBack.Size = UDim2.new(1, 0, 0, 6)
+	barBack.Size = UDim2.new(1, 0, 0, 10)
 	barBack.BackgroundColor3 = RAISED
 	barBack.BorderSizePixel = 0
 	barBack.LayoutOrder = 3
 	barBack.Parent = stats
-	corner(barBack, 3)
+	corner(barBack, 5)
+	stroke(barBack, OUTLINE, 0).Thickness = 2
 	local bar = Instance.new("Frame")
 	bar.BackgroundColor3 = BUTTON
 	bar.BorderSizePixel = 0
 	bar.Parent = barBack
-	corner(bar, 3)
+	corner(bar, 5)
+	shade(bar)
 	local clock = caption(4)
 	-- Wetter- und Schiffszeile: unsichtbar, wenn leer (UIListLayout lässt sie dann aus)
 	local weather = label(stats, UDim2.new(1, 0, 0, 0), captionSize)
@@ -470,6 +524,7 @@ function HudController.start()
 	statsToggle.Font = FONT_BOLD
 	statsToggle.TextSize = 20
 	statsToggle.TextColor3 = MUTED
+	statsToggle.TextStrokeColor3, statsToggle.TextStrokeTransparency = OUTLINE, 0
 	statsToggle.ZIndex = 5
 	statsToggle.Visible = false
 	statsToggle.Parent = gui
@@ -497,15 +552,20 @@ function HudController.start()
 	end
 	local hint = banner(18)
 	hint.Position = UDim2.new(0.5, 0, 0, 12)
-	stroke(hint, STROKE, STROKE_ALPHA)
-	local toast = banner(16)
+	stroke(hint, OUTLINE, 0)
+	shade(hint)
+	local toast = banner(17)
 	toast.Position = UDim2.new(0.5, 0, 0, 60)
 	toast.Font = FONT_BOLD
 	toast.AutomaticSize = Enum.AutomaticSize.Y -- lange Meldungen (Willkommen zurück) brechen um statt abgeschnitten zu werden
 	toast.Visible = false
-	-- Art der Meldung als farbiger Rand statt voller Fläche (Farbe setzt nextToast)
-	local toastStroke = stroke(toast, DANGER, 0)
-	toastStroke.Thickness = 1.5
+	toast.BackgroundTransparency = 0
+	-- Dicke Pille, Fläche in der Farbe der Art (setzt nextToast), springt beim Erscheinen auf
+	(toast:FindFirstChildOfClass("UICorner") :: UICorner).CornerRadius = UDim.new(1, 0)
+	stroke(toast, OUTLINE, 0)
+	shade(toast)
+	local toastScale = Instance.new("UIScale")
+	toastScale.Parent = toast
 	-- Hinweis und Meldung liegen über dem Aufgaben-Panel, falls es sie auf schmalen Bildschirmen überdeckt
 	hint.ZIndex, toast.ZIndex = 3, 3
 
@@ -547,6 +607,7 @@ function HudController.start()
 		local info = label(row, UDim2.new(1, -150, 1, 0), 16)
 		info.TextWrapped = true
 		local buy = button(row, 140, onClick)
+		upgradeRole(buy)
 		buy.AnchorPoint = Vector2.new(1, 0)
 		buy.Position = UDim2.fromScale(1, 0)
 		rowTab[row] = tab
@@ -940,7 +1001,7 @@ function HudController.start()
 					if fallback == nil or y < fallback.AbsolutePosition.Y then
 						fallback = d
 					end
-					if d.BackgroundColor3 == BUTTON and (best == nil or y < best.AbsolutePosition.Y) then
+					if d:GetAttribute("Active") == true and (best == nil or y < best.AbsolutePosition.Y) then
 						best = d
 					end
 				end
@@ -1037,6 +1098,7 @@ function HudController.start()
 	end)
 	upgrades.Text = "Upgrades"
 	secondary(upgrades)
+	upgradeRole(repair)
 	local upBadge = newBadge(upgrades)
 	for i, b in { buyOne, buyTen, repair, upgrades } do
 		b.LayoutOrder = i
@@ -1285,7 +1347,7 @@ function HudController.start()
 			for _, t in TABS do
 				local b = tabButtons[t.id]
 				if t.id == currentTab then
-					b.BackgroundColor3, b.TextColor3 = BUTTON, DARK_TEXT
+					b.BackgroundColor3 = BUTTON
 				else
 					secondary(b)
 				end
@@ -1709,8 +1771,10 @@ function HudController.start()
 		end
 		showing = true
 		toast.Text = item.text
-		toastStroke.Color = item.color
+		toast.BackgroundColor3 = item.color
 		toast.Visible = true
+		toastScale.Scale = 0.6
+		TweenService:Create(toastScale, BOUNCE, { Scale = 1 }):Play()
 		task.delay(2.5, nextToast)
 	end
 	local function pushToast(message: string, kind: string?)

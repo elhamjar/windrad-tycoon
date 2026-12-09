@@ -9,7 +9,7 @@
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local WindConfig = require(Shared.Config.WindConfig)
 
-export type Turbine = { cond: number, down: boolean, ins: boolean? } -- ins: Ausfall war versichert (M6)
+export type Turbine = { cond: number, down: boolean, ins: boolean?, mut: string? } -- ins: Ausfall war versichert (M6); mut: Mutation (M16)
 
 export type Lock = { jobId: string, time: number }
 
@@ -83,15 +83,16 @@ export type Data = {
 	likes: number,
 	liked: { d: number, ids: { number } },
 	codes: { [string]: boolean }, -- M15: eingelöste Promo-Codes (nur bekannte)
+	dex: { [string]: boolean }, -- M16: entdeckte Mutationen (Index, bleibt beim Repowering)
 	lock: Lock?,
 }
 
 local WindSchema = {}
 
-WindSchema.VERSION = 10 -- 10: codes (M15);2: ships, contract, contractOn (M2); 3: daily, quests, stats, ach (M3); 4: mgr, saving, avgEps (M4); 5: research, prestige, kh, perk, autoOn (M5); 6: Ausbauten, soc, insOn, ppa, turbine.ins (M6); 7: insWait, ely, area, spec, site, sites, parks, h2 (M7); 8: skin, advent, lifetime (M8); 9: likes, liked (M12)
+WindSchema.VERSION = 11 -- 11: turbine.mut, dex (M16); 10: codes (M15);2: ships, contract, contractOn (M2); 3: daily, quests, stats, ach (M3); 4: mgr, saving, avgEps (M4); 5: research, prestige, kh, perk, autoOn (M5); 6: Ausbauten, soc, insOn, ppa, turbine.ins (M6); 7: insWait, ely, area, spec, site, sites, parks, h2 (M7); 8: skin, advent, lifetime (M8); 9: likes, liked (M12)
 -- Gültige IDs; die Regeln dazu stehen in GoalsLogic (prüft dort, dass beide Listen passen)
 WindSchema.QUEST_KINDS = { "build", "earn", "maint", "gull" }
-WindSchema.ACH_IDS = { "t10", "full", "e6", "e8", "gull", "week", "storm", "fleet", "max", "quest", "advent", "cardio" }
+WindSchema.ACH_IDS = { "t10", "full", "e6", "e8", "gull", "week", "storm", "fleet", "max", "quest", "advent", "cardio", "dex" }
 WindSchema.LOCK_TIMEOUT = 300 -- Sekunden ohne Autosave, nach denen ein fremder Lock als verwaist gilt
 local MAX_MONEY = 1e15
 local MAX_TIME = 2 ^ 40
@@ -170,8 +171,14 @@ function WindSchema.default(): Data
 		likes = 0,
 		liked = { d = 0, ids = {} },
 		codes = {},
+		dex = {},
 		lock = nil,
 	}
+end
+
+local MUT_IDS: { [string]: boolean } = {}
+for _, m in WindConfig.MUTATIONS do
+	MUT_IDS[m.id] = true
 end
 
 local SITE_IDS: { [string]: boolean } = {}
@@ -317,6 +324,13 @@ function WindSchema.sanitize(raw: any): Data
 			end
 		end
 	end
+	if type(source.dex) == "table" then
+		for id in MUT_IDS do
+			if source.dex[id] == true then
+				data.dex[id] = true
+			end
+		end
+	end
 	if type(source.codes) == "table" then
 		for code in WindConfig.CODES do
 			if source.codes[code] == true then
@@ -350,7 +364,8 @@ function WindSchema.sanitize(raw: any): Data
 			end
 			if type(t) == "table" then
 				local down = t.down == true
-				table.insert(list, { cond = numOr(t.cond, 0, 100, 100), down = down, ins = if down and t.ins == true then true else nil })
+				table.insert(list, { cond = numOr(t.cond, 0, 100, 100), down = down, ins = if down and t.ins == true then true else nil,
+					mut = if type(t.mut) == "string" and MUT_IDS[t.mut] then t.mut else nil })
 			end
 		end
 		if #list > 0 then
@@ -388,7 +403,9 @@ function WindSchema.forSave(data: Data, repairing: { [number]: boolean }): Data
 	local copy = table.clone(data)
 	copy.turbines = {}
 	for i, t in data.turbines do
-		copy.turbines[i] = if repairing[i] then newTurbine() else table.clone(t)
+		local saved: Turbine = if repairing[i] then newTurbine() else table.clone(t)
+		saved.mut = t.mut -- Mutation bleibt auch bei laufender Reparatur
+		copy.turbines[i] = saved
 	end
 	return copy
 end

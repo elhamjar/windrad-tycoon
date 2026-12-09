@@ -795,6 +795,14 @@ function ParkService.init()
 			player:SetAttribute("ArcadeResult", ("%d:%d:%d"):format(points, reward, math.floor(os.clock() * 10)))
 			refresh(player, park)
 		end
+	end, function(player: Player)
+		local park = parks[player]
+		local name = park and GoalsLogic.unlockSecret(park.data, "cardio")
+		if park and name then
+			Remotes.event("Notify"):FireClient(player, ("Secret achievement unlocked: %s (+%d %% income)"):format(name,
+				math.round(WindConfig.ACH_BONUS * 100)), "success")
+			refresh(player, park)
+		end
 	end)
 	SocialService.init(WorldBuilder.LAND_TOP, function(player: Player)
 		local park = parks[player]

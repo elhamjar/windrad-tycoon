@@ -25,6 +25,7 @@ local STEEL = Color3.fromRGB(70, 78, 88)
 local seconds: { [Player]: number } = {}
 local startAt: { [Player]: number } = {}
 local cabinet: BasePart
+local belts: { BasePart } = {}
 
 local function part(props: { [string]: any }, parent: Instance): Part
 	local p = Instance.new("Part")
@@ -84,6 +85,7 @@ local function build(parent: Instance, top: number)
 		}, folder)
 		-- Band läuft nach hinten; ArcadeController lässt die Figur gleich schnell zur Stange laufen = Laufen auf der Stelle
 		belt.AssemblyLinearVelocity = Vector3.new(0, 0, WindConfig.TREADMILL_SPEED)
+		table.insert(belts, belt)
 		for _, side in { -1, 1 } do
 			part({
 				Name = "Post", Size = Vector3.new(0.3, 4, 0.3), Position = Vector3.new(x + side * 2.3, top + 3.2, z - 5.2),
@@ -135,9 +137,34 @@ local function inLounge(root: BasePart, top: number): boolean
 	return math.abs(p.X - CENTER.X) <= HALF_X and math.abs(p.Z - CENTER.Z) <= HALF_Z and p.Y < top + 20
 end
 
+-- Fahrer aller Autos, die gerade auf einem Laufband stehen (geheimer Erfolg „Car-dio“).
+local function driversOnBelts(): { Player }
+	local cars = workspace:FindFirstChild("Cars")
+	if not cars then
+		return {}
+	end
+	local params = OverlapParams.new()
+	params.FilterType = Enum.RaycastFilterType.Include
+	params.FilterDescendantsInstances = { cars }
+	local found: { Player } = {}
+	for _, belt in belts do
+		for _, hit in workspace:GetPartBoundsInBox(belt.CFrame + Vector3.new(0, 2, 0), belt.Size + Vector3.new(0, 4, 0), params) do
+			local model = hit:FindFirstAncestorOfClass("Model")
+			local seat = model and model:FindFirstChildOfClass("VehicleSeat")
+			local occupant = seat and seat.Occupant
+			local player = occupant and Players:GetPlayerFromCharacter(occupant.Parent)
+			if player and not table.find(found, player) then
+				table.insert(found, player)
+			end
+		end
+	end
+	return found
+end
+
 -- isReady: Park geladen. onAfk(player, s): Bonus für s Sekunden zahlen. onArcade(player, score, elapsed): Lohn zahlen.
+-- onCarBelt(player): Spieler fährt mit dem Auto auf einem Laufband (geheimer Erfolg).
 function AfkService.init(parent: Instance, top: number, isReady: (Player) -> boolean, onAfk: (Player, number) -> (),
-	onArcade: (Player, number, number) -> ())
+	onArcade: (Player, number, number) -> (), onCarBelt: (Player) -> ())
 	build(parent, top)
 	Players.PlayerRemoving:Connect(function(player: Player)
 		seconds[player] = nil
@@ -174,6 +201,11 @@ function AfkService.init(parent: Instance, top: number, isReady: (Player) -> boo
 	task.spawn(function()
 		while true do
 			task.wait(1)
+			for _, player in driversOnBelts() do
+				if isReady(player) then
+					pcall(onCarBelt, player)
+				end
+			end
 			for _, player in Players:GetPlayers() do
 				local root = rootOf(player)
 				if root and isReady(player) and inLounge(root, top) then

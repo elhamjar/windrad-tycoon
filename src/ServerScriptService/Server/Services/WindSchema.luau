@@ -90,7 +90,7 @@ local WindSchema = {}
 WindSchema.VERSION = 9 --2: ships, contract, contractOn (M2); 3: daily, quests, stats, ach (M3); 4: mgr, saving, avgEps (M4); 5: research, prestige, kh, perk, autoOn (M5); 6: Ausbauten, soc, insOn, ppa, turbine.ins (M6); 7: insWait, ely, area, spec, site, sites, parks, h2 (M7); 8: skin, advent, lifetime (M8); 9: likes, liked (M12)
 -- Gültige IDs; die Regeln dazu stehen in GoalsLogic (prüft dort, dass beide Listen passen)
 WindSchema.QUEST_KINDS = { "build", "earn", "maint", "gull" }
-WindSchema.ACH_IDS = { "t10", "full", "e6", "e8", "gull", "week", "storm", "fleet", "max", "quest", "advent" }
+WindSchema.ACH_IDS = { "t10", "full", "e6", "e8", "gull", "week", "storm", "fleet", "max", "quest", "advent", "cardio" }
 WindSchema.LOCK_TIMEOUT = 300 -- Sekunden ohne Autosave, nach denen ein fremder Lock als verwaist gilt
 local MAX_MONEY = 1e15
 local MAX_TIME = 2 ^ 40

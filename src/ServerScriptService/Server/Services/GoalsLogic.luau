@@ -107,7 +107,20 @@ local ACH: { AchRule } = {
 	},
 	{ id = "quest", name = "Hard-working", test = function(d) return d.stats.quests >= 10 end },
 	{ id = "advent", name = "Advent fan", test = function(d) return d.advent.n >= WindConfig.ADVENT_ACH end }, -- M8
+	-- Geheim: nur über unlockSecret (mit dem Auto aufs Laufband in der AFK-Lounge)
+	{ id = "cardio", name = "Car-dio", test = function(_d) return false end },
 }
+
+-- Geheimen Erfolg freischalten; liefert den Namen, wenn er neu ist.
+function GoalsLogic.unlockSecret(data: Data, id: string): string?
+	for _, rule in ACH do
+		if rule.id == id and not data.ach[id] then
+			data.ach[id] = true
+			return rule.name
+		end
+	end
+	return nil
+end
 
 GoalsLogic.ACH_TOTAL = #ACH
 

@@ -54,6 +54,15 @@ do -- Türchen öffnen, nachholen, kein Vorgriff
 	check("im November geschlossen", not ok3)
 end
 
+do -- geheimer Erfolg Car-dio
+	local d = S.default()
+	G.checkAch(d)
+	check("Car-dio nicht über checkAch", not d.ach.cardio)
+	check("Car-dio: erstes Freischalten liefert Namen", G.unlockSecret(d, "cardio") == "Car-dio" and d.ach.cardio == true)
+	check("Car-dio: zweites Mal nil", G.unlockSecret(d, "cardio") == nil)
+	check("Car-dio übersteht sanitize", S.sanitize(d).ach.cardio == true)
+end
+
 do -- Türchen 24 und Erfolg
 	local d = S.default()
 	local now = DEC1 + 25 * DAY -- 26. Dezember, alles nachholbar

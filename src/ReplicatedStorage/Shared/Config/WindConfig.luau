@@ -414,5 +414,6 @@ WindConfig.RUSH_MUL = 2
 -- M16: Freunde im Server: je Freund +FRIEND_BOOST Ertrag, höchstens FRIEND_MAX Freunde
 WindConfig.FRIEND_BOOST = 0.1
 WindConfig.FRIEND_MAX = 3
+WindConfig.SNOW_MONTH = 12 -- M17: Schneefall (nur Optik) in diesem Monat (UTC)
 
 return WindConfig

@@ -12,6 +12,7 @@ local TweenService = game:GetService("TweenService")
 
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Remotes = require(Shared.Remotes)
+local WindConfig = require(Shared.Config.WindConfig)
 
 local ArcadeController = {}
 
@@ -335,11 +336,71 @@ local function buildLoungePill(player: Player, playerGui: PlayerGui)
 	screen.Parent = playerGui
 end
 
+-- Laufbänder: Streifen auf dem Band laufen sichtbar mit; wer ohne Eingabe auf einem Band steht, läuft
+-- gleich schnell Richtung Haltestange (–Z) und bleibt so auf der Stelle (Band schiebt mit +Z).
+local function startTreadmills(player: Player)
+	local speed = WindConfig.TREADMILL_SPEED
+	local stripes: { Frame } = {}
+	local STRIPE_PX, SPACING_PX, PX_PER_STUD = 8, 40, 20
+	local function decorate(belt: BasePart)
+		local surface = Instance.new("SurfaceGui")
+		surface.Face = Enum.NormalId.Top
+		surface.PixelsPerStud = PX_PER_STUD
+		surface.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+		surface.ClipsDescendants = true
+		surface.LightInfluence = 1
+		local holder = Instance.new("Frame")
+		holder.BackgroundTransparency = 1
+		holder.Size = UDim2.new(1, 0, 1, SPACING_PX)
+		holder.Parent = surface
+		for i = 0, math.ceil(belt.Size.Z * PX_PER_STUD / SPACING_PX) do
+			local s = Instance.new("Frame")
+			s.BorderSizePixel = 0
+			s.BackgroundColor3 = Color3.fromRGB(60, 64, 72)
+			s.Size = UDim2.new(1, 0, 0, STRIPE_PX)
+			s.Position = UDim2.fromOffset(0, i * SPACING_PX)
+			s.Parent = holder
+		end
+		surface.Parent = belt
+		table.insert(stripes, holder)
+	end
+	task.spawn(function()
+		local lounge = workspace:WaitForChild("World"):WaitForChild("AfkLounge")
+		for _, child in lounge:GetChildren() do
+			if child.Name == "Belt" and child:IsA("BasePart") then
+				decorate(child)
+			end
+		end
+	end)
+	local controls: any = nil
+	pcall(function()
+		controls = (require :: any)(player:WaitForChild("PlayerScripts"):WaitForChild("PlayerModule")):GetControls()
+	end)
+	local offset = 0
+	-- nach dem ControlModule (Input-Priorität), damit dessen Move(0) überschrieben wird
+	RunService:BindToRenderStep("Treadmill", Enum.RenderPriority.Character.Value + 1, function(dt: number)
+		-- shortcut: Richtung der Top-Fläche auf dem Bildschirm nicht geprüft, falls Streifen falsch laufen: Vorzeichen drehen
+		offset = (offset + speed * PX_PER_STUD * dt) % SPACING_PX
+		for _, holder in stripes do
+			holder.Position = UDim2.fromOffset(0, offset - SPACING_PX)
+		end
+		local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+		if not humanoid or humanoid.FloorMaterial ~= Enum.Material.DiamondPlate or humanoid.WalkSpeed <= 0 then
+			return
+		end
+		local input = if controls then controls:GetMoveVector() else Vector3.zero
+		if input.Magnitude < 0.05 then
+			humanoid:Move(Vector3.new(0, 0, -math.min(1, speed / humanoid.WalkSpeed)), false)
+		end
+	end)
+end
+
 function ArcadeController.start()
 	local player = Players.LocalPlayer
 	local playerGui = player:WaitForChild("PlayerGui") :: PlayerGui
 	buildGui(playerGui)
 	buildLoungePill(player, playerGui)
+	startTreadmills(player)
 	-- Lohn vom Server ("Punkte:cr:Stempel") an die Ergebniszeile hängen
 	player:GetAttributeChangedSignal("ArcadeResult"):Connect(function()
 		local result = player:GetAttribute("ArcadeResult")

@@ -18,7 +18,6 @@ local AfkService = {}
 
 local CENTER = Vector3.new(0, 0, -62) -- y kommt von LAND_TOP
 local HALF_X, HALF_Z = 24, 16
-local BELT_SPEED = 5 -- studs/s Richtung Haltestange (–Z), wer steht, bleibt an der Stange
 local TEAL = Color3.fromRGB(38, 198, 178)
 local SLATE = Color3.fromRGB(46, 52, 60)
 local STEEL = Color3.fromRGB(70, 78, 88)
@@ -83,7 +82,8 @@ local function build(parent: Instance, top: number)
 			Name = "Belt", Size = Vector3.new(4, 0.2, 10.4), Position = Vector3.new(x, top + 1.3, z),
 			Material = Enum.Material.DiamondPlate, Color = Color3.fromRGB(28, 30, 34),
 		}, folder)
-		belt.AssemblyLinearVelocity = Vector3.new(0, 0, -BELT_SPEED) -- Förderband: trägt Figuren mit
+		-- Band läuft nach hinten; ArcadeController lässt die Figur gleich schnell zur Stange laufen = Laufen auf der Stelle
+		belt.AssemblyLinearVelocity = Vector3.new(0, 0, WindConfig.TREADMILL_SPEED)
 		for _, side in { -1, 1 } do
 			part({
 				Name = "Post", Size = Vector3.new(0.3, 4, 0.3), Position = Vector3.new(x + side * 2.3, top + 3.2, z - 5.2),

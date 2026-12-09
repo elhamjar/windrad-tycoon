@@ -116,6 +116,7 @@ WindConfig.GULL_REACH = 20 -- studs, ProximityPrompt-Reichweite (Server prüft m
 WindConfig.AFK_RATE = 0.25
 WindConfig.AFK_MIN_EPS = 2
 WindConfig.AFK_PAY_S = 30
+WindConfig.TREADMILL_SPEED = 10 -- studs/s, Band läuft nach hinten (+Z), der Client läuft gleich schnell dagegen
 -- M11: Arcade „Gull Glide“ (Client-Minispiel). Server deckelt die Punkte auf die gespielte Zeit:
 -- höchstens floor(Spielzeit / ARCADE_GAP_S) und ARCADE_MAX_SCORE. Lohn je Punkt = max(ARCADE_MIN_POINT, typisch · ARCADE_POINT_S).
 WindConfig.ARCADE_GAP_S = 1.4 -- Client braucht ~1.6 s je Hindernis; etwas Toleranz für Latenz

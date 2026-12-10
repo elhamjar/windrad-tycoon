@@ -23,8 +23,9 @@ local Remotes = require(Shared.Remotes)
 
 local WindSchema = require(script.Parent.WindSchema)
 
-local STORE_NAME = "WindPark_v1"
-local AUTOSAVE_INTERVAL = 120
+-- Studio schreibt in einen eigenen Store: Tests dort können keinen Live-Spielstand zurücksetzen (Audit 2026-12-11)
+local STORE_NAME = if RunService:IsStudio() then "WindPark_studio_v1" else "WindPark_v1"
+local AUTOSAVE_INTERVAL = 60 -- erneuert auch den Lock (LOCK_TIMEOUT = 150)
 local MAX_ATTEMPTS = 5
 local LOAD_TIMEOUT = 20 -- Sekunden; danach Gastmodus, damit niemand ewig auf „Loading“ wartet
 
@@ -154,7 +155,7 @@ local function load(player: Player, profile: Profile)
 	local function kickLocked(): boolean
 		if lockSeen and player.Parent and not profile.loaded then
 			warn(("[Data] Spielstand von %d bleibt gesperrt – Spieler getrennt"):format(userId))
-			player:Kick("Your save is still open on another server. Please rejoin in a minute.")
+			player:Kick("Your save is still open on another server. Please rejoin in 2-3 minutes.")
 			return true
 		end
 		return false

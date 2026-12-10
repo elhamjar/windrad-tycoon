@@ -132,6 +132,7 @@ WindConfig.TREADMILL_SPEED = 10 -- studs/s, Band läuft nach hinten (+Z), der Cl
 -- höchstens floor(Spielzeit / ARCADE_GAP_S) und ARCADE_MAX_SCORE. Lohn je Punkt = max(ARCADE_MIN_POINT, typisch · ARCADE_POINT_S).
 WindConfig.ARCADE_GAP_S = 1.4 -- Client braucht ~1.6 s je Hindernis; etwas Toleranz für Latenz
 WindConfig.ARCADE_MAX_SCORE = 50
+WindConfig.ARCADE_ROUNDS_PER_HOUR = 12 -- Audit: begrenzt Bot-Runden (Start/Ende ohne Spielen); echte Spieler merken es kaum
 WindConfig.ARCADE_MIN_POINT = 10
 WindConfig.ARCADE_POINT_S = 1 -- perfektes Spiel ≈ 0.7 × Park-Ertrag: Bonus, kein Ersatz fürs Bauen
 WindConfig.ARCADE_REACH = 16 -- studs: Start nur am Automaten
@@ -201,21 +202,21 @@ WindConfig.ROTOR_MAX_SPINNING = 64 -- höchstens so viele Rotoren je Frame
 -- Port: serial braucht recycle statt crane. value = Faktor bzw. Cut-out in m/s. Texte erscheinen im Spiel.
 export type Research = { id: string, name: string, desc: string, cost: number, min: number, value: number, req: string? }
 WindConfig.RESEARCH = {
-	{ id = "drones", name = "Inspection drones", desc = "Maintenance 25 % faster", cost = 15000, min = 2, value = 0.75 },
-	{ id = "recycle", name = "Recyclable rotor blades", desc = "Maintenance 20 % cheaper", cost = 40000, min = 4, value = 0.8 },
-	{ id = "pitch", name = "AI pitch control", desc = "+5 % output", cost = 80000, min = 5, value = 1.05 },
-	{ id = "crane", name = "Heavy-lift cranes", desc = "Onshore turbines 75 % instead of 60 % of the size", cost = 120000, min = 6, value = 0.75 }, -- M7
-	{ id = "storage", name = "Grid-scale storage", desc = "Battery capacity +50 %", cost = 200000, min = 8, value = 1.5 }, -- M6
-	{ id = "h2", name = "PEM electrolysis", desc = "+25 % hydrogen per MWh", cost = 300000, min = 8, value = 1.25 }, -- M7
-	{ id = "grid", name = "HVDC technology", desc = "Grid connection +25 % capacity", cost = 500000, min = 10, value = 1.25 },
+	{ id = "drones", name = "Inspection drones", desc = "Maintenance 25% faster", cost = 15000, min = 2, value = 0.75 },
+	{ id = "recycle", name = "Recyclable rotor blades", desc = "Maintenance 20% cheaper", cost = 40000, min = 4, value = 0.8 },
+	{ id = "pitch", name = "AI pitch control", desc = "+5% output", cost = 80000, min = 5, value = 1.05 },
+	{ id = "crane", name = "Heavy-lift cranes", desc = "Onshore turbines 75% instead of 60% of the size", cost = 120000, min = 6, value = 0.75 }, -- M7
+	{ id = "storage", name = "Grid-scale storage", desc = "Battery capacity +50%", cost = 200000, min = 8, value = 1.5 }, -- M6
+	{ id = "h2", name = "PEM electrolysis", desc = "+25% hydrogen per MWh", cost = 300000, min = 8, value = 1.25 }, -- M7
+	{ id = "grid", name = "HVDC technology", desc = "Grid connection +25% capacity", cost = 500000, min = 10, value = 1.25 },
 	{ id = "storm", name = "Storm control", desc = "Turbines only shut down at 28 instead of 25 m/s", cost = 800000, min = 12, value = 28 },
-	{ id = "super", name = "Superconducting generators", desc = "+15 % output per turbine", cost = 2e6, min = 15, value = 1.15, req = "pitch" },
-	{ id = "serial", name = "Series production", desc = "All turbines 15 % cheaper", cost = 5e6, min = 20, value = 0.85, req = "recycle" },
-	{ id = "trade", name = "AI power trading", desc = "+8 % power revenue", cost = 1e7, min = 25, value = 1.08, req = "super" },
+	{ id = "super", name = "Superconducting generators", desc = "+15% output per turbine", cost = 2e6, min = 15, value = 1.15, req = "pitch" },
+	{ id = "serial", name = "Series production", desc = "All turbines 15% cheaper", cost = 5e6, min = 20, value = 0.85, req = "recycle" },
+	{ id = "trade", name = "AI power trading", desc = "+8% power revenue", cost = 1e7, min = 25, value = 1.08, req = "super" },
 } :: { Research }
 
 -- M5: Repowering (Prestige, Z. 898, 1007, 1514–1519)
-WindConfig.PRESTIGE_MIN = 1e7 -- earned in diesem Durchgang
+WindConfig.PRESTIGE_MIN = 4e6 -- earned in diesem Durchgang
 WindConfig.PRESTIGE_BONUS = 0.1 -- +10 % Einnahmen je Punkt; je Punkt auch +1 Know-how
 WindConfig.MAX_PRESTIGE = 1e6
 
@@ -228,16 +229,16 @@ for i = 1, 300 do
 end
 WindConfig.PERKS = {
 	{ id = "akad", name = "Manager academy", desc = "Managers stay hired when repowering", cost = { 5 }, value = 1 },
-	{ id = "auto", name = "Autopilot", desc = "Repowers automatically once a run yields at least 50 % more points (min. 3), can be switched off", cost = { 12 }, value = 1, req = "akad" },
+	{ id = "auto", name = "Autopilot", desc = "Repowers automatically once a run yields at least 50% more points (min. 3), can be switched off", cost = { 12 }, value = 1, req = "akad" },
 	{ id = "cap", name = "Starting capital", desc = "Restart with 10,000 / 100,000 / 1M cr", cost = { 2, 6, 15 }, value = 1 },
-	{ id = "lab", name = "Research network", desc = "Research 25 % faster per level", cost = { 4, 10 }, value = 0.25 },
-	{ id = "modul", name = "Modular construction", desc = "Each further turbine costs only 18 % / 16 % more instead of 20 %", cost = { 8, 20 }, value = 0.02 },
-	{ id = "eff", name = "Operational excellence", desc = "+5 % income per level, forever", cost = { 5, 12, 25 }, value = 0.05 },
-	{ id = "svc", name = "Maintenance know-how", desc = "Maintenance and repairs 15 % cheaper per level", cost = { 3, 8 }, value = 0.15 },
+	{ id = "lab", name = "Research network", desc = "Research 25% faster per level", cost = { 4, 10 }, value = 0.25 },
+	{ id = "modul", name = "Modular construction", desc = "Each further turbine costs only 18% / 16% more instead of 20%", cost = { 8, 20 }, value = 0.02 },
+	{ id = "eff", name = "Operational excellence", desc = "+5% income per level, forever", cost = { 5, 12, 25 }, value = 0.05 },
+	{ id = "svc", name = "Maintenance know-how", desc = "Maintenance and repairs 15% cheaper per level", cost = { 3, 8 }, value = 0.15 },
 	{ id = "start", name = "Head start", desc = "After repowering, 3 / 6 turbines are already standing", cost = { 3, 8 }, value = 3 },
 	{ id = "netz", name = "Grid priority", desc = "After repowering, the grid connection starts at level 1 / 2", cost = { 5, 12 }, value = 1 },
 	{ id = "treue", name = "Loyalty bonus", desc = "The daily bonus is three times as large", cost = { 2 }, value = 3 },
-	{ id = "grow", name = "Corporate growth", desc = "Endless: +3 % income per level", cost = GROW_COST, value = 0.03 },
+	{ id = "grow", name = "Corporate growth", desc = "Endless: +3% income per level", cost = GROW_COST, value = 0.03 },
 	{ id = "gull", name = "Gull food", desc = "Golden gulls appear twice as often and bring three times as much", cost = { 3 }, value = 3 },
 } :: { Perk }
 WindConfig.START_CAP = { 500, 1e4, 1e5, 1e6 } -- Startgeld nach Repowering je Stufe von cap (0..3)
@@ -248,22 +249,22 @@ WindConfig.AUTO_RATIO = 0.5 -- … und mindestens 50 % der vorhandenen
 -- BuyUpgrade; Stufe = Feld gleichen Namens im Spielstand. value = Wirkung je Stufe. desc steht im HUD unter dem Namen (kurz halten).
 -- Weggelassen (Systeme fehlen): Vogelradar, Blitzschutz, Sägezahn, Blattheizung, Besucherzentrum, Muschelzucht, Wellenkraft.
 export type Extra = { kind: string, name: string, desc: string, cost: { number }, value: number }
-local TUNE_COST = table.create(20, 0)
-for i = 1, 20 do
+local TUNE_COST = table.create(19, 0)
+for i = 1, 19 do -- Stufe 20 (1.2e15) läge über MAX_MONEY 1e15
 	TUNE_COST[i] = 1e6 * 3 ^ (i - 1) -- 1e6·3^Stufe, im Original endlos; 20 Stufen reichen bis über MAX_MONEY
 end
 WindConfig.PV_MW = { 0, 5, 15, 40, 100, 250 } -- Solarfeld-Stufe 0..5 -> MW bei voller Sonne
 WindConfig.BAT_MWH = { 0, 20, 60, 150, 400, 1000 } -- Batterie-Stufe 0..5 -> Kapazität
 WindConfig.EXTRAS = {
-	{ kind = "lep", name = "Erosion protection", desc = "−20 % blade wear per level", cost = { 10000, 50000, 200000 }, value = 0.2 },
-	{ kind = "kolk", name = "Scour protection", desc = "−15 % wear per level", cost = { 20000, 80000, 300000 }, value = 0.15 },
-	{ kind = "cms", name = "Condition monitoring", desc = "−25 % faults per level", cost = { 8000, 40000, 150000 }, value = 0.25 },
-	{ kind = "port", name = "Maintenance port", desc = "repairs 15 % faster per level", cost = { 15000, 60000, 200000 }, value = 0.15 },
+	{ kind = "lep", name = "Erosion protection", desc = "−20% blade wear per level", cost = { 10000, 50000, 200000 }, value = 0.2 },
+	{ kind = "kolk", name = "Scour protection", desc = "−15% wear per level", cost = { 20000, 80000, 300000 }, value = 0.15 },
+	{ kind = "cms", name = "Condition monitoring", desc = "−25% faults per level", cost = { 8000, 40000, 150000 }, value = 0.25 },
+	{ kind = "port", name = "Maintenance port", desc = "repairs 15% faster per level", cost = { 15000, 60000, 200000 }, value = 0.15 },
 	{ kind = "heli", name = "Helicopter", desc = "ships work in storms (half speed)", cost = { 80000 }, value = 0.5 },
-	{ kind = "wake", name = "Wake steering", desc = "−20 % wake loss per level", cost = { 20000, 60000, 180000, 500000, 1.5e6 }, value = 0.2 },
-	{ kind = "lidar", name = "LiDAR", desc = "+3 % output, forecast 180 s", cost = { 35000 }, value = 0.03 },
-	{ kind = "soft", name = "Trading software", desc = "+4 % revenue, smarter battery", cost = { 15000, 70000, 250000 }, value = 0.04 },
-	{ kind = "tune", name = "Fine tuning", desc = "+5 % output per level", cost = TUNE_COST, value = 0.05 },
+	{ kind = "wake", name = "Wake steering", desc = "−20% wake loss per level", cost = { 20000, 60000, 180000, 500000, 1.5e6 }, value = 0.2 },
+	{ kind = "lidar", name = "LiDAR", desc = "+3% output, forecast 180 s", cost = { 35000 }, value = 0.03 },
+	{ kind = "soft", name = "Trading software", desc = "+4% revenue, smarter battery", cost = { 15000, 70000, 250000 }, value = 0.04 },
+	{ kind = "tune", name = "Fine tuning", desc = "+5% output per level", cost = TUNE_COST, value = 0.05 },
 	{ kind = "pv", name = "Solar field", desc = "solar power by day", cost = { 8000, 25000, 75000, 220000, 650000 }, value = 0 },
 	{ kind = "bat", name = "Battery", desc = "stores cheap power, sells it dear", cost = { 6000, 20000, 60000, 180000, 500000 }, value = 0 },
 	-- M7 (Z. 872, 1193): Elektrolyseur und Pachtfläche (nur an Land)
@@ -309,49 +310,49 @@ export type Site = {
 WindConfig.SITES = {
 	{ id = "cux", name = "Cuxhaven", region = "North Sea, Germany", land = false, unlock = 0, placeId = 0,
 		wind = 10, storm = 1, calm = 1, wear = 1, maint = 1, price = 1, build = 1,
-		spec = { name = "Offshore base Cuxhaven", desc = "Maintenance 25 % faster in all farms", cost = 30000, time = 0.75 } },
+		spec = { name = "Offshore base Cuxhaven", desc = "Maintenance 25% faster in all farms", cost = 30000, time = 0.75 } },
 	{ id = "capecod", name = "Cape Cod", region = "Atlantic, USA", land = false, unlock = 25000, placeId = 0,
 		wind = 10.5, storm = 1.4, calm = 0.8, wear = 1.1, maint = 1.2, price = 1.3, build = 1.2,
 		spec = { name = "Nor'easter reinforcement", desc = "Half storm wear in this farm", cost = 60000, stormWear = 0.5 } },
 	{ id = "westkap", name = "Western Cape", region = "South Atlantic, South Africa", land = false, unlock = 40000, placeId = 0,
 		wind = 11, storm = 1, calm = 0.6, wear = 1, maint = 0.8, price = 0.8, build = 0.9,
-		spec = { name = "Salt protection coating", desc = "30 % less wear in this farm", cost = 50000, wear = 0.7 } },
+		spec = { name = "Salt protection coating", desc = "30% less wear in this farm", cost = 50000, wear = 0.7 } },
 	{ id = "gujarat", name = "Gulf of Khambhat", region = "Arabian Sea, India", land = false, unlock = 60000, placeId = 0,
 		wind = 8.5, storm = 0.6, calm = 1.8, wear = 0.9, maint = 0.6, price = 0.9, build = 0.7,
 		spec = { name = "Low-wind rotors", desc = "Starts at 2 m/s, full power 1 m/s earlier", cost = 70000, cutIn = 2, rated = -1 } },
 	{ id = "taiwan", name = "Taiwan Strait", region = "Pacific, Taiwan", land = false, unlock = 120000, placeId = 0,
 		wind = 12, storm = 2.2, calm = 0.7, wear = 1.3, maint = 1.1, price = 1.4, build = 1.3,
-		spec = { name = "Typhoon class", desc = "Runs in storms up to 30 m/s, 80 % less storm damage", cost = 200000, cutOut = 30.01, stormBreak = 0.2 } },
+		spec = { name = "Typhoon class", desc = "Runs in storms up to 30 m/s, 80% less storm damage", cost = 200000, cutOut = 30.01, stormBreak = 0.2 } },
 	{ id = "patag", name = "Patagonia", region = "South Atlantic, Argentina", land = false, unlock = 250000, placeId = 0,
 		wind = 13.5, storm = 1.5, calm = 0.3, wear = 1.4, maint = 1.8, price = 0.75, build = 1.1,
-		spec = { name = "Remote monitoring", desc = "40 % cheaper maintenance in this farm", cost = 300000, maint = 0.6 } },
+		spec = { name = "Remote monitoring", desc = "40% cheaper maintenance in this farm", cost = 300000, maint = 0.6 } },
 	{ id = "bass", name = "Bass Strait", region = "Tasman Sea, Australia", land = false, unlock = 500000, placeId = 0,
 		wind = 11.5, storm = 0.8, calm = 0.5, wear = 0.9, maint = 1, price = 1.2, build = 1.2,
-		spec = { name = "Grid interconnection", desc = "Grid connection +50 % in this farm", cost = 400000, grid = 1.5 } },
+		spec = { name = "Grid interconnection", desc = "Grid connection +50% in this farm", cost = 400000, grid = 1.5 } },
 	{ id = "norw", name = "Utsira Nord", region = "North Sea, Norway", land = false, unlock = 1000000, placeId = 0,
 		wind = 12.5, storm = 1.3, calm = 0.5, wear = 1.1, maint = 1.3, price = 1.1, build = 1.5,
-		spec = { name = "Pumped-storage partnership", desc = "Curtailed power is paid at 50 %", cost = 800000, curtail = 0.5 } },
+		spec = { name = "Pumped-storage partnership", desc = "Curtailed power is paid at 50%", cost = 800000, curtail = 0.5 } },
 	{ id = "dogger", name = "Dogger Bank", region = "North Sea, United Kingdom", land = false, unlock = 4000000, placeId = 0,
 		wind = 11, storm = 1.2, calm = 0.6, wear = 1, maint = 0.9, price = 1.15, build = 0.8,
-		spec = { name = "Shallow-water foundations", desc = "Turbines 25 % cheaper in this farm", cost = 5000000, turbine = 0.75 } },
+		spec = { name = "Shallow-water foundations", desc = "Turbines 25% cheaper in this farm", cost = 5000000, turbine = 0.75 } },
 	{ id = "hokk", name = "Hokkaido", region = "Sea of Japan, Japan", land = false, unlock = 12000000, placeId = 0,
 		wind = 12.5, storm = 1.6, calm = 0.5, wear = 1.2, maint = 1.2, price = 1.5, build = 1.4,
-		spec = { name = "Grid link to Honshu", desc = "+25 % power price in this farm", cost = 15000000, price = 1.25 } },
+		spec = { name = "Grid link to Honshu", desc = "+25% power price in this farm", cost = 15000000, price = 1.25 } },
 	{ id = "kast", name = "Castile", region = "Onshore · plateau, Spain", land = true, unlock = 8000, placeId = 0,
 		wind = 7.5, storm = 0.6, calm = 1.3, wear = 0.8, maint = 0.5, price = 0.9, build = 0.45,
-		spec = { name = "Hybrid farm with solar", desc = "+15 % revenue from 9 am to 5 pm", cost = 20000, dayPrice = 1.15 } },
+		spec = { name = "Hybrid farm with solar", desc = "+15% revenue from 9 am to 5 pm", cost = 20000, dayPrice = 1.15 } },
 	{ id = "texas", name = "Texas Panhandle", region = "Onshore · Great Plains, USA", land = true, unlock = 30000, placeId = 0,
 		wind = 8.5, storm = 1.3, calm = 0.8, wear = 1, maint = 0.6, price = 0.7, build = 0.4, areaMul = 0.5,
 		spec = { name = "Grid expansion", desc = "Grid connection twice as large in this farm", cost = 60000, grid = 2 } },
 	{ id = "tarfaya", name = "Tarfaya", region = "Onshore · Atlantic coast, Morocco", land = true, unlock = 90000, placeId = 0,
 		wind = 9.5, storm = 0.5, calm = 0.4, wear = 1.3, maint = 0.7, price = 0.85, build = 0.5,
-		spec = { name = "Sand protection film", desc = "40 % less wear in this farm", cost = 120000, wear = 0.6 } },
+		spec = { name = "Sand protection film", desc = "40% less wear in this farm", cost = 120000, wear = 0.6 } },
 	{ id = "gansu", name = "Gansu", region = "Onshore · Gobi Desert, China", land = true, unlock = 200000, placeId = 0,
 		wind = 9, storm = 1, calm = 0.7, wear = 1.1, maint = 0.7, price = 0.6, build = 0.35,
-		spec = { name = "Ultra-high-voltage line", desc = "+40 % power price in this farm", cost = 250000, price = 1.4 } },
+		spec = { name = "Ultra-high-voltage line", desc = "+40% power price in this farm", cost = 250000, price = 1.4 } },
 	{ id = "rgn", name = "Rio Grande do Norte", region = "Onshore · trade-wind coast, Brazil", land = true, unlock = 2500000, placeId = 0,
 		wind = 10, storm = 0.3, calm = 0.25, wear = 1, maint = 0.6, price = 0.8, build = 0.45,
-		spec = { name = "Trade-wind fine-tuning", desc = "+20 % output in this farm", cost = 3000000, out = 1.2 } },
+		spec = { name = "Trade-wind fine-tuning", desc = "+20% output in this farm", cost = 3000000, out = 1.2 } },
 } :: { Site }
 WindConfig.HOME_SITE = "cux"
 -- Felder, die je Standort gespeichert werden (Park); alles andere gilt für die ganze Firma
@@ -399,11 +400,11 @@ WindConfig.LB_SIZE = 10
 -- rate: Chance je laufender Turbine und Sekunde, solange die Quelle aktiv ist; build: Chance je neu gebauter Turbine.
 export type Mutation = { id: string, name: string, mul: number, color: Color3, source: string, how: string, rate: number, seasonal: boolean? }
 WindConfig.MUTATIONS = {
-	{ id = "golden", name = "Golden", mul = 2, color = Color3.fromRGB(255, 200, 40), source = "build", how = "3 % chance on every new turbine", rate = 0.03 },
+	{ id = "golden", name = "Golden", mul = 2, color = Color3.fromRGB(255, 200, 40), source = "build", how = "3% chance on every new turbine", rate = 0.03 },
 	{ id = "charged", name = "Charged", mul = 3, color = Color3.fromRGB(70, 200, 255), source = "storm", how = "lightning during storms", rate = 1 / 3000 },
 	{ id = "aurora", name = "Aurora", mul = 4, color = Color3.fromRGB(120, 255, 170), source = "night", how = "rare at night (9 pm – 5 am)", rate = 1 / 60000 },
 	-- saisonal: nur im Dezember (SNOW_MONTH), zählt nicht für den Erfolg „Mutation hunter“
-	{ id = "frosty", name = "Frosty", mul = 5, color = Color3.fromRGB(170, 230, 255), source = "snow", how = "December: snowfall frosts turbines", rate = 1 / 40000, seasonal = true },
+	{ id = "frosty", name = "Frosty", mul = 5, color = Color3.fromRGB(170, 230, 255), source = "snow", how = "December: snowfall frosts turbines", rate = 1 / 400000, seasonal = true },
 	{ id = "rainbow", name = "Rainbow", mul = 8, color = Color3.fromRGB(255, 90, 220), source = "rush", how = "very rare during a Wind Rush", rate = 1 / 80000 },
 } :: { Mutation }
 WindConfig.MUT_NIGHT_FROM, WindConfig.MUT_NIGHT_TO = 21, 5

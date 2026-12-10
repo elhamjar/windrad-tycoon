@@ -65,9 +65,9 @@ local TOUCH_COMPACT = 58 -- 2×2-Kaufleiste auf Touch/schmalen Bildschirmen (≥
 local JUMP_CLEARANCE = 130 -- px über dem unteren Rand: Platz für den Sprungknopf rechts unten
 
 local HINTS = {
-	[0] = "1/3  Tap Buy to build another wind turbine.",
-	[1] = "2/3  Turbines wear down. When one needs it, tap Repair.",
-	[2] = "3/3  Open Upgrades: a bigger rotor, generator or tower earns more.",
+	[0] = "1/3 Press Buy to build another wind turbine.",
+	[1] = "2/3 Turbines wear down. When one breaks, press Repair.",
+	[2] = "3/3 Open Upgrades: a bigger rotor, generator or tower earns more.",
 }
 
 local UPGRADES: { { kind: TurbineEconomy.UpgradeKind, name: string } } = {
@@ -1104,6 +1104,30 @@ function HudController.start()
 	end)
 	upgrades.Text = "Upgrades"
 	secondary(upgrades)
+	-- Audit 2026-12-11: pulsierender Goldrahmen um den Knopf, den Tutorial/nächstes Ziel nennt (Trend: Spieler zeigen, nicht erklären)
+	local guide = Instance.new("Frame")
+	guide.Name = "Guide"
+	guide.BackgroundTransparency = 1
+	guide.AnchorPoint = Vector2.new(0.5, 0.5)
+	guide.Position = UDim2.fromScale(0.5, 0.5)
+	guide.Size = UDim2.new(1, 10, 1, 10)
+	guide.ZIndex = 10
+	guide.Active = false
+	local guideCorner = Instance.new("UICorner")
+	guideCorner.CornerRadius = UDim.new(0, 14)
+	guideCorner.Parent = guide
+	local guideStroke = Instance.new("UIStroke")
+	guideStroke.Color = Color3.fromRGB(255, 215, 60)
+	guideStroke.Thickness = 4
+	guideStroke.Parent = guide
+	task.spawn(function()
+		while true do
+			if guide.Parent then
+				guideStroke.Transparency = 0.5 - 0.5 * math.sin(os.clock() * 6)
+			end
+			task.wait(1 / 30)
+		end
+	end)
 	upgradeRole(repair)
 	local upBadge = newBadge(upgrades)
 	for i, b in { buyOne, buyTen, repair, upgrades } do
@@ -1401,7 +1425,7 @@ function HudController.start()
 			-- M6: Versicherung
 			local insured = player:GetAttribute("Insurance") == true
 			local insWait = num("InsWait")
-			insInfo.Text = ("Insurance: %s\n%s cr/s · breakdowns cost %d %%"):format(
+			insInfo.Text = ("Insurance: %s\n%s cr/s · breakdowns cost %d%%"):format(
 				if not insured then "OFF" elseif insWait > 0 then ("starts in %d s"):format(insWait) else "ON",
 				dec1(num("InsPremium")), math.floor(WindConfig.INS_PAY * 100 + 0.5))
 			insBtn.Text = if insured then "Cancel" else "Insure"
@@ -1441,7 +1465,7 @@ function HudController.start()
 		end
 
 		local prestige = math.floor(num("Prestige"))
-		streak.Text = ("Day streak: %d · Achievements %d/%d · Repowered ×%d · Income +%d %%"):format(
+		streak.Text = ("Day streak: %d · Achievements %d/%d · Repowered ×%d · Income +%d%%"):format(
 			math.floor(num("Streak")), math.floor(num("Achievements")), math.floor(num("AchTotal")), prestige,
 			math.floor(num("Bonus")))
 
@@ -1503,14 +1527,14 @@ function HudController.start()
 				return num(stateName) == 0 and type(c) == "number" and cash >= c
 			end
 			if broken > 0 then
-				nextGoal = "Next: tap Repair"
+				nextGoal = "Next: press Repair"
 			elseif affordable > 0 then
 				nextGoal = ("Next: open Upgrades (%d affordable)"):format(affordable)
 			elseif missing > 0 and (type(maxTurbines) ~= "number" or maxTurbines >= WindConfig.EVENTS_MIN_TURBINES) then
 				nextGoal = ("Next: build %d more turbine%s (storms start at %d)"):format(missing, if missing == 1 then "" else "s",
 					WindConfig.EVENTS_MIN_TURBINES)
 			elseif canHire("MgrBuild", "MgrBuildCost") or canHire("MgrRepair", "MgrRepairCost") then
-				nextGoal = "Next: hire a manager (Managers)"
+				nextGoal = "Next: open Managers and hire one"
 			elseif taskReady > 0 then
 				nextGoal = "Next: collect your task reward"
 			end
@@ -1518,6 +1542,15 @@ function HudController.start()
 		end
 		hint.TextSize = if nextGoal ~= "" then 16 else 18
 		hint.Visible = hint.Text ~= ""
+		local guideTarget: GuiObject? = nil
+		if loaded and step == 0 then
+			guideTarget = buyOne
+		elseif loaded and (step == 1 or (not HINTS[step] and broken > 0)) then
+			guideTarget = repair
+		elseif loaded and (step == 2 or (not HINTS[step] and affordable > 0)) then
+			guideTarget = upgrades
+		end
+		guide.Parent = guideTarget
 
 		-- M10: erste Erfolgsmeldung der Sitzung -> einmal Favorit-Aufforderung; 5 s Grace nach dem Laden
 		if loaded then
@@ -1592,7 +1625,7 @@ function HudController.start()
 		local gain = math.floor(num("RepowerGain"))
 		repowerInfo.Text = if gain > 0
 			then "Repowering resets all parks, money, upgrades and managers. You keep research, achievements, perks, know-how and unlocked sites."
-			else ("Repowering: +%d points now (each +%d %% income and +1 know-how). Possible from %s earned this run (now %s).")
+			else ("Repowering: +%d points now (each +%d%% income and +1 know-how). Possible from %s earned this run (now %s).")
 				:format(gain, math.floor(WindConfig.PRESTIGE_BONUS * 100 + 0.5), fmt(WindConfig.PRESTIGE_MIN), fmt(num("Earned")))
 		local armed = gain > 0 and os.clock() < repowerArmedUntil
 		repowerBtn.Text = if armed then ("Tap again\n(+%d)"):format(gain)
@@ -1796,7 +1829,7 @@ function HudController.start()
 		toast.Visible = true
 		toastScale.Scale = 0.6
 		TweenService:Create(toastScale, BOUNCE, { Scale = 1 }):Play()
-		task.delay(2.5, nextToast)
+		task.delay(math.clamp(#item.text / 18, 2.5, 6), nextToast) -- lange Meldungen länger zeigen (≈ 18 Zeichen/s)
 	end
 	local function pushToast(message: string, kind: string?)
 		if #queue >= TOAST_QUEUE then

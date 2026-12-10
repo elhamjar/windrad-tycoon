@@ -94,7 +94,7 @@ WindSchema.VERSION = 12 -- 12: spin (M18); 11: turbine.mut, dex (M16); 10: codes
 -- Gültige IDs; die Regeln dazu stehen in GoalsLogic (prüft dort, dass beide Listen passen)
 WindSchema.QUEST_KINDS = { "build", "earn", "maint", "gull" }
 WindSchema.ACH_IDS = { "t10", "full", "e6", "e8", "gull", "week", "storm", "fleet", "max", "quest", "advent", "cardio", "dex" }
-WindSchema.LOCK_TIMEOUT = 300 -- Sekunden ohne Autosave, nach denen ein fremder Lock als verwaist gilt
+WindSchema.LOCK_TIMEOUT = 150 -- Sekunden ohne Autosave, nach denen ein fremder Lock als verwaist gilt
 local MAX_MONEY = 1e15
 local MAX_TIME = 2 ^ 40
 local MAX_DAY = 1e7 -- UTC-Tage seit 1970

@@ -24,6 +24,7 @@ local STEEL = Color3.fromRGB(70, 78, 88)
 
 local seconds: { [Player]: number } = {}
 local startAt: { [Player]: number } = {}
+local rounds: { [Player]: { number } } = {} -- Zeitpunkte bezahlter Arcade-Runden der letzten Stunde
 local cabinet: BasePart
 local belts: { BasePart } = {}
 
@@ -169,6 +170,7 @@ function AfkService.init(parent: Instance, top: number, isReady: (Player) -> boo
 	Players.PlayerRemoving:Connect(function(player: Player)
 		seconds[player] = nil
 		startAt[player] = nil
+		rounds[player] = nil
 	end)
 
 	local startLimiter = RateLimiter.new(3, 0.5)
@@ -195,7 +197,18 @@ function AfkService.init(parent: Instance, top: number, isReady: (Player) -> boo
 			return
 		end
 		startAt[player] = nil
-		onArcade(player, score :: number, os.clock() - began)
+		-- höchstens ARCADE_ROUNDS_PER_HOUR bezahlte Runden je Stunde; darüber zählt die Runde mit 0 Punkten
+		local now = os.clock()
+		local list = rounds[player] or {}
+		while list[1] and now - list[1] > 3600 do
+			table.remove(list, 1)
+		end
+		rounds[player] = list
+		local paid = #list < WindConfig.ARCADE_ROUNDS_PER_HOUR
+		if paid then
+			table.insert(list, now)
+		end
+		onArcade(player, if paid then score :: number else 0, now - began)
 	end)
 
 	task.spawn(function()

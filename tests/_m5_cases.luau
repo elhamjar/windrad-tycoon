@@ -65,8 +65,8 @@ do
 		end
 		return false
 	end)())
-	check("Prestige-Punkte: 1e7 → 3, darunter 0, 1e8 → 10",
-		T.prestigeGain(1e7) == 3 and T.prestigeGain(9.99e6) == 0 and T.prestigeGain(1e8) == 10)
+	check("Prestige-Punkte: 4e6 → 2, darunter 0, 1e8 → 10",
+		T.prestigeGain(4e6) == 2 and T.prestigeGain(3.99e6) == 0 and T.prestigeGain(1e8) == 10)
 end
 
 -- Wirkung im Takt
@@ -147,9 +147,9 @@ end
 -- Repowering
 do
 	local d = park(20, 5e6)
-	d.earned = 9.9e6
+	d.earned = 3.9e6
 	local no, msg = L.repower(d)
-	check("unter 10 Mio. kein Repowering", not no and msg:find("Repowering needs") ~= nil and #d.turbines == 20)
+	check("unter PRESTIGE_MIN (4 Mio.) kein Repowering", not no and msg:find("Repowering needs") ~= nil and #d.turbines == 20)
 	d.earned = 4e7 -- √40 → 6 Punkte
 	d.gen, d.rotor, d.tower, d.cable, d.ships = 3, 2, 1, 2, 3
 	d.contract, d.contractOn = true, true
@@ -198,8 +198,8 @@ do
 	d.autoOn = false
 	check("ausgeschaltet: nie fällig", not L.autoDue(d))
 	local fresh = S.default()
-	fresh.perk.auto, fresh.autoOn, fresh.earned = 1, true, 9e6
-	check("unter 10 Mio. nie fällig (Mindestens 3 Punkte)", not L.autoDue(fresh))
+	fresh.perk.auto, fresh.autoOn, fresh.earned = 1, true, 8e6
+	check("2 Punkte (8 Mio.) nie fällig (mindestens 3 Punkte)", not L.autoDue(fresh))
 end
 
 -- Schema v5

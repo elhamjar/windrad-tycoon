@@ -68,7 +68,7 @@ local ParkService = {}
 
 local parks: { [Player]: Park } = {}
 local travelling: { [Player]: boolean } = {}
-local h2Price = WindConfig.H2_PRICE.mid -- letzter Wert aus WeatherService (für SellH2)
+local h2Prices: { [string]: number } = {} -- je Standort letzter Wert aus WeatherService (für SellH2; Audit: vorher global)
 
 -- M7: Standort dieses Servers: Place-ID aus WindConfig.SITES; in Studio oder ohne Eintrag nil (dann bleibt jeder
 -- Spieler an seinem Standort). Zum Testen in Studio: Workspace-Attribut SiteId.
@@ -331,7 +331,7 @@ local function repower(player: Player, park: Park, auto: boolean, land: boolean)
 		return false, message
 	end
 	resetPark(park)
-	Remotes.event("Notify"):FireClient(player, ("%sRepowering complete: +%d points, now +%d %% income · +%d know-how")
+	Remotes.event("Notify"):FireClient(player, ("%sRepowering complete: +%d points, now +%d%% income · +%d know-how")
 		:format(if auto then "Autopilot: " else "", gain, math.round(park.data.prestige * WindConfig.PRESTIGE_BONUS * 100), gain),
 		"success")
 	if unlocked then
@@ -365,7 +365,7 @@ local function checkGoals(player: Player, park: Park)
 	setAttr(player, "GiftReward", nextReward)
 	for _, name in GoalsLogic.checkAch(park.data) do
 		Remotes.event("Notify"):FireClient(player,
-			("Achievement unlocked: %s (+%d %% income)"):format(name, math.round(WindConfig.ACH_BONUS * 100)), "success")
+			("Achievement unlocked: %s (+%d%% income)"):format(name, math.round(WindConfig.ACH_BONUS * 100)), "success")
 	end
 	local research = TechLogic.finishResearch(park.data, os.time())
 	if research then
@@ -458,7 +458,7 @@ local function onAssigned(player: Player, plot: Model)
 		end
 	end
 	if gain > 0 then
-		Remotes.event("Notify"):FireClient(player, ("Welcome back! While you were away (%dh %02dm) your parks earned +%d cr (%d %%).")
+		Remotes.event("Notify"):FireClient(player, ("Welcome back! While you were away (%dh %02dm) your parks earned +%d cr (%d%%).")
 			:format(secs // 3600, secs % 3600 // 60, gain, math.round(WindConfig.OFFLINE_RATE * 100)), "success")
 	end
 	checkGoals(player, park)
@@ -581,7 +581,7 @@ function ParkService.init()
 		if not park then
 			return
 		end
-		local ok, message, gain = ParkLogic.sellH2(park.data, h2Price)
+		local ok, message, gain = ParkLogic.sellH2(park.data, h2Prices[park.data.site] or WindConfig.H2_PRICE.mid)
 		if ok then
 			Remotes.event("Notify"):FireClient(player, ("Hydrogen sold: +%d cr"):format(gain), "success")
 		end
@@ -897,7 +897,7 @@ function ParkService.init()
 		local park = parks[player]
 		local name = park and GoalsLogic.unlockSecret(park.data, "cardio")
 		if park and name then
-			Remotes.event("Notify"):FireClient(player, ("Secret achievement unlocked: %s (+%d %% income)"):format(name,
+			Remotes.event("Notify"):FireClient(player, ("Secret achievement unlocked: %s (+%d%% income)"):format(name,
 				math.round(WindConfig.ACH_BONUS * 100)), "success")
 			refresh(player, park)
 		end
@@ -950,7 +950,7 @@ function ParkService.init()
 				end
 				if parks[player] == park and park.friends ~= count then
 					if count > park.friends then
-						Remotes.event("Notify"):FireClient(player, ("Friend boost: +%d %% income with %d friend%s here!")
+						Remotes.event("Notify"):FireClient(player, ("Friend boost: +%d%% income with %d friend%s here!")
 							:format(math.round(WindConfig.FRIEND_BOOST * math.min(count, WindConfig.FRIEND_MAX) * 100), count,
 								if count == 1 then "" else "s"), "success")
 					end
@@ -1015,7 +1015,7 @@ function ParkService.init()
 					if weather == nil then
 						return nil -- Standort gerade gewechselt: Wetter kommt im nächsten Takt
 					end
-					h2Price = weather.h2Price
+					h2Prices[park.data.site] = weather.h2Price
 					local exposed = not sheltered(park)
 					local env: ParkLogic.Env = {
 						wind = if exposed then weather.wind else weather.calmWind,

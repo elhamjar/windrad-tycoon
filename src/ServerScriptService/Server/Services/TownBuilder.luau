@@ -699,7 +699,7 @@ local function countryside(parent: Instance, top: number, width: number)
 	end
 	-- Wäldchen auf Hügeln und Wiesen (nicht in den Bergen, nicht unter der Stromtrasse, Stadtrand frei)
 	for _ = 1, 45 do -- Haine: je 4–8 Bäume dicht beieinander
-		local cx, cz = rng:NextNumber(-half + 300, half - 300), rng:NextNumber(-960, -500)
+		local cx, cz = rng:NextNumber(-half + 300, half - 300), rng:NextNumber(-900, -500) -- groundY kennt die Berge nicht: Abstand halten
 		if math.abs(cx) < 230 and cz > -520 then
 			continue
 		end
@@ -713,6 +713,14 @@ local function countryside(parent: Instance, top: number, width: number)
 	for _ = 1, 70 do -- Küstenwiesen neben den Plots (Land-Streifen x > 1024, flach)
 		local x, z = rng:NextNumber(1060, half - 300) * (if rng:NextNumber() < 0.5 then -1 else 1), rng:NextNumber(-420, -40)
 		tree(parent, x, z, top - 0.6, rng)
+	end
+	-- Verborgene Masse unter y = -40 (Kugel-Unterseiten von Hügeln und Bergen) wieder leeren: spart Millionen Voxel
+	-- (Speicher, Replikation, Start). Sichtbar ist dort nichts: Meeresboden -16, Land-Unterkante -6.
+	-- in Kacheln: FillBlock lehnt zu große Bereiche ab („Extents are too large“)
+	for ax = -half - 300, half + 300 - 1, 512 do
+		for az = -1500, 1300 - 1, 512 do
+			terrain:FillBlock(CFrame.new(ax + 256, -240, az + 256), Vector3.new(512, 400, 512), Enum.Material.Air)
+		end
 	end
 	for i = 0, 14 do
 		local x = -1120 + i * 160

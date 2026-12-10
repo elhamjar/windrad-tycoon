@@ -295,12 +295,12 @@ function EventController.start()
 			if mega then
 				pillText.Text = ("MEGA STORM ×%d  %s"):format(WindConfig.MEGA_MUL, clock(megaLeft))
 				pill.BackgroundColor3 = MEGA
+			elseif on then -- ein laufender Rush geht vor dem Mega-Countdown
+				pillText.Text = ("WIND RUSH ×%d  %s%s"):format(WindConfig.RUSH_MUL, clock(left), friendText)
+				pill.BackgroundColor3 = RUSH
 			elseif megaLeft <= 3600 then
 				pillText.Text = ("Mega Storm in %s"):format(clock(megaLeft))
 				pill.BackgroundColor3 = MEGA
-			elseif on then
-				pillText.Text = ("WIND RUSH ×%d  %s%s"):format(WindConfig.RUSH_MUL, clock(left), friendText)
-				pill.BackgroundColor3 = RUSH
 			else
 				pillText.Text = ("Wind Rush in %s%s"):format(clock(left), friendText)
 				pill.BackgroundColor3 = if left <= 60 then GOLD else PANEL

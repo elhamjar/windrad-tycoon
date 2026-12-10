@@ -10,6 +10,8 @@ local WindConfig = require(script.Parent.Config.WindConfig)
 local EventClock = {}
 
 local DAY = 86400
+-- mega() prüft nur den Starttag: das Event darf nicht über Mitternacht UTC laufen
+assert(WindConfig.MEGA_HOUR * 3600 + WindConfig.MEGA_S <= DAY, "Mega Storm must end before midnight UTC")
 
 -- (läuft gerade, Sekunden bis Ende bzw. bis zum Start)
 function EventClock.rush(now: number): (boolean, number)

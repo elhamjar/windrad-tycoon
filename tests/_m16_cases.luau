@@ -157,6 +157,42 @@ do -- Erfolg
 		end
 	end
 	check("Erfolg Mutation hunter bei vollem Index", found and d.ach.dex == true)
+	-- M19: saisonale Frosty zählt nicht für den Erfolg
+	local d2 = park(1)
+	for _, m in C.MUTATIONS do
+		if not m.seasonal then
+			d2.dex[m.id] = true
+		end
+	end
+	G.checkAch(d2)
+	check("M19: Mutation hunter ohne Frosty", d2.ach.dex == true and d2.dex.frosty == nil)
+end
+
+do -- M19: Index-Belohnung und Frosty
+	local d = park(1)
+	local base = G.bonus(d)
+	d.dex.golden, d.dex.charged = true, true
+	check("M19: dexCount 2", G.dexCount(d) == 2)
+	check("M19: Bonus +10 % bei 2 Einträgen", math.abs(G.bonus(d) / base - (1 + 2 * C.DEX_BONUS)) < 1e-9)
+	d.dex.hack = true
+	check("M19: unbekannte IDs zählen nicht", G.dexCount(d) == 2)
+	-- Frosty nur im Schneemonat; rng liefert immer 0 = Treffer, sobald die Quelle aktiv ist
+	local always = { NextNumber = function(_self, a, b) return a or 0 end } :: any
+	local p = park(3)
+	local hits = M.step(p, 3, { storm = false, hour = 12, rush = false, month = 6 }, 1, always, {})
+	check("M19: kein Frosty im Juni", #hits == 0)
+	local hits2 = M.step(p, 3, { storm = false, hour = 12, rush = false, month = C.SNOW_MONTH }, 1, always, {})
+	local frosty = false
+	for _, h in hits2 do
+		frosty = frosty or h.id == "frosty"
+	end
+	check("M19: Frosty im Dezember", frosty)
+	check("M19: Frosty (×5) wird von Rainbow ersetzt", M.apply(p, hits2[1].index, "rainbow"))
+	check("M19: Frosty schlägt Aurora", (function()
+		local q = park(1)
+		q.turbines[1].mut = "aurora"
+		return M.apply(q, 1, "frosty") and q.turbines[1].mut == "frosty"
+	end)())
 end
 
 print(fails == 0 and "ALL PASS" or ("FAILURES: " .. fails))

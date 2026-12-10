@@ -397,15 +397,18 @@ WindConfig.LB_SIZE = 10
 -- M16: Mutationen je Turbine (Trend-Mechanik wie Grow a Garden): eine Turbine trägt höchstens eine, eine höhere ersetzt
 -- eine niedrigere. mul wirkt auf den Ertrag (Mittel über laufende Turbinen, nach der Netzgrenze). Kein bezahlter Zufall.
 -- rate: Chance je laufender Turbine und Sekunde, solange die Quelle aktiv ist; build: Chance je neu gebauter Turbine.
-export type Mutation = { id: string, name: string, mul: number, color: Color3, source: string, how: string, rate: number }
+export type Mutation = { id: string, name: string, mul: number, color: Color3, source: string, how: string, rate: number, seasonal: boolean? }
 WindConfig.MUTATIONS = {
 	{ id = "golden", name = "Golden", mul = 2, color = Color3.fromRGB(255, 200, 40), source = "build", how = "3 % chance on every new turbine", rate = 0.03 },
 	{ id = "charged", name = "Charged", mul = 3, color = Color3.fromRGB(70, 200, 255), source = "storm", how = "lightning during storms", rate = 1 / 3000 },
 	{ id = "aurora", name = "Aurora", mul = 4, color = Color3.fromRGB(120, 255, 170), source = "night", how = "rare at night (9 pm – 5 am)", rate = 1 / 60000 },
+	-- saisonal: nur im Dezember (SNOW_MONTH), zählt nicht für den Erfolg „Mutation hunter“
+	{ id = "frosty", name = "Frosty", mul = 5, color = Color3.fromRGB(170, 230, 255), source = "snow", how = "December: snowfall frosts turbines", rate = 1 / 40000, seasonal = true },
 	{ id = "rainbow", name = "Rainbow", mul = 8, color = Color3.fromRGB(255, 90, 220), source = "rush", how = "very rare during a Wind Rush", rate = 1 / 80000 },
 } :: { Mutation }
 WindConfig.MUT_NIGHT_FROM, WindConfig.MUT_NIGHT_TO = 21, 5
-WindConfig.MUT_ANNOUNCE = { rainbow = true, aurora = true } -- an alle Spieler im Server melden
+WindConfig.MUT_ANNOUNCE = { rainbow = true, aurora = true, frosty = true } -- an alle Spieler im Server melden
+WindConfig.DEX_BONUS = 0.05 -- Index-Belohnung: +5 % Ertrag für immer je entdeckter Mutation
 
 -- M16: Wind Rush, ein weltweites Ereignis zur festen Uhrzeit (os.time, für alle Server gleich): alle RUSH_EVERY s für RUSH_S s
 -- doppelter Ertrag und Rainbow-Chance. Der Client rechnet den Countdown aus derselben Uhr.

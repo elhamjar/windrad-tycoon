@@ -1,7 +1,7 @@
 --!strict
 -- MutationLogic (M16): Mutationen je Turbine und Wind Rush. Reine Logik ohne Instanzen, offline getestet.
 -- * Golden: Chance je neu gebauter Turbine (egal ob Spieler, Bauleiter oder Autopilot gekauft hat).
--- * Charged (Sturm), Aurora (Nacht), Rainbow (Wind Rush): je Quelle höchstens eine Mutation je Takt,
+-- * Charged (Sturm), Aurora (Nacht), Frosty (Dezember), Rainbow (Wind Rush): je Quelle höchstens eine Mutation je Takt,
 --   Chance ≈ laufende Turbinen × rate × dt, Ziel ist eine zufällige laufende Turbine.
 -- * Eine höhere Mutation ersetzt eine niedrigere, nie umgekehrt. Jede Mutation landet im Index (data.dex).
 -- Den Ertragsfaktor rechnet TurbineEconomy.mutFactor (wirkt in ParkLogic.tick).
@@ -14,7 +14,7 @@ local WindSchema = require(script.Parent.WindSchema)
 type Data = WindSchema.Data
 
 export type Hit = { index: number, id: string }
-export type Env = { storm: boolean, hour: number?, rush: boolean }
+export type Env = { storm: boolean, hour: number?, rush: boolean, month: number? } -- month: UTC-Monat (Frosty)
 
 local MutationLogic = {}
 
@@ -84,7 +84,7 @@ function MutationLogic.step(data: Data, seen: number, env: Env, dt: number, rng:
 		local night = MutationLogic.isNight(env.hour)
 		for _, m in WindConfig.MUTATIONS do
 			local active = (m.source == "storm" and env.storm) or (m.source == "night" and night)
-				or (m.source == "rush" and env.rush)
+				or (m.source == "rush" and env.rush) or (m.source == "snow" and env.month == WindConfig.SNOW_MONTH)
 			if active and rng:NextNumber() < #working * m.rate * dt then
 				local i = working[math.clamp(math.floor(rng:NextNumber() * #working) + 1, 1, #working)]
 				if MutationLogic.apply(data, i, m.id) then

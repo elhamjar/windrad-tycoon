@@ -179,13 +179,15 @@ function EventController.start()
 	local dex = Instance.new("Frame")
 	dex.AnchorPoint = Vector2.new(0.5, 0.5)
 	dex.Position = UDim2.fromScale(0.5, 0.5)
-	dex.Size = UDim2.fromOffset(340, 330)
+	dex.Size = UDim2.fromOffset(340, 76 + #WindConfig.MUTATIONS * 62)
 	dex.BackgroundColor3 = PANEL
 	dex.Visible = false
 	dex.Parent = gui
 	chunky(dex, 18)
 	local sizeLimit = Instance.new("UISizeConstraint")
-	sizeLimit.MaxSize = Vector2.new(340, 330)
+	sizeLimit.MaxSize = Vector2.new(340, 76 + #WindConfig.MUTATIONS * 62)
+	local dexFit = Instance.new("UIScale") -- kleine Handys: Panel passt in die Höhe (wie das Glücksrad)
+	dexFit.Parent = dex
 	sizeLimit.Parent = dex
 	local title = text(dex, UDim2.new(1, -60, 0, 40), 26)
 	title.Position = UDim2.fromOffset(14, 6)
@@ -229,6 +231,10 @@ function EventController.start()
 		info.Position = UDim2.fromOffset(58, 29)
 		info.TextXAlignment = Enum.TextXAlignment.Left
 		info.TextColor3 = MUTED
+		info.TextScaled = true -- „… · in park: n“ passt so immer in die Zeile
+		local infoMax = Instance.new("UITextSizeConstraint")
+		infoMax.MaxTextSize = 14
+		infoMax.Parent = info
 		rows[i] = { name = name, info = info, swatch = swatch }
 	end
 
@@ -252,12 +258,15 @@ function EventController.start()
 			end
 		end
 		local factor = player:GetAttribute("MutFactor")
-		summary.Text = ("Found %d/%d · mutation bonus ×%s"):format(n, #WindConfig.MUTATIONS,
+		summary.Text = ("Found %d/%d · Index +%d%% income · park ×%s"):format(n, #WindConfig.MUTATIONS,
+			math.round(n * WindConfig.DEX_BONUS * 100),
 			if type(factor) == "number" then ("%.2f"):format(factor) else "1.00")
 	end
 	dexBtn.Activated:Connect(function()
 		dex.Visible = not dex.Visible
 		if dex.Visible then
+			local camera = workspace.CurrentCamera
+			dexFit.Scale = math.clamp(((if camera then camera.ViewportSize.Y else 800) - 40) / dex.Size.Y.Offset, 0.6, 1)
 			renderDex()
 		end
 	end)

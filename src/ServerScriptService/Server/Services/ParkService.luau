@@ -1006,6 +1006,7 @@ function ParkService.init()
 				end
 			end
 			local rushOn = MutationLogic.rush(os.time())
+			local month = (os.date("!*t", os.time()) :: any).month :: number -- Frosty (Dezember, UTC)
 			for player, park in parks do
 				local ok, err = pcall(function()
 					local weather = weathers[park.data.site]
@@ -1040,7 +1041,7 @@ function ParkService.init()
 					end
 					local hits
 					hits, park.mutSeen = MutationLogic.step(park.data, park.mutSeen,
-						{ storm = env.storm, hour = weather.hour, rush = rushOn }, dt, rng, ParkLogic.repairing(park.rt))
+						{ storm = env.storm, hour = weather.hour, rush = rushOn, month = month }, dt, rng, ParkLogic.repairing(park.rt))
 					-- nur Studio: Spieler-Attribut DebugMut = "<id>" mutiert die erste Turbine ohne Mutation (Test per MCP)
 					local debugMut = if studio then player:GetAttribute("DebugMut") else nil
 					if type(debugMut) == "string" then

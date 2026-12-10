@@ -26,9 +26,21 @@ function GoalsLogic.achCount(data: Data): number
 	return n
 end
 
+-- M19: entdeckte Mutationen im Index (nur gültige IDs aus der Config)
+function GoalsLogic.dexCount(data: Data): number
+	local n = 0
+	for _, m in WindConfig.MUTATIONS do
+		if data.dex[m.id] then
+			n += 1
+		end
+	end
+	return n
+end
+
 -- Einnahmen-Faktor (Original bonus()): Erfolge × Prestige, Perks eff/grow, Forschung pitch/trade (Tech.incomeMul).
 function GoalsLogic.bonus(data: Data): number
 	return (1 + WindConfig.ACH_BONUS * GoalsLogic.achCount(data)) * Tech.incomeMul(data)
+		* (1 + WindConfig.DEX_BONUS * GoalsLogic.dexCount(data)) -- M19: Index-Belohnung
 end
 
 -- Typische Einnahmen je s (typicalEps): Nennleistung bei TYPICAL_LOAD, ohne Tagespreis und Wetter.
@@ -109,10 +121,10 @@ local ACH: { AchRule } = {
 	{ id = "advent", name = "Advent fan", test = function(d) return d.advent.n >= WindConfig.ADVENT_ACH end }, -- M8
 	-- Geheim: nur über unlockSecret (mit dem Auto aufs Laufband in der AFK-Lounge)
 	{ id = "cardio", name = "Car-dio", test = function(_d) return false end },
-	-- M16: alle Mutationen einmal entdeckt (Index voll)
+	-- M16: alle Mutationen einmal entdeckt (Index voll); saisonale zählen nicht (sonst nur im Dezember erreichbar)
 	{ id = "dex", name = "Mutation hunter", test = function(d)
 		for _, m in WindConfig.MUTATIONS do
-			if not d.dex[m.id] then
+			if not m.seasonal and not d.dex[m.id] then
 				return false
 			end
 		end

@@ -18,6 +18,7 @@ __mods.TurbineEconomy = __loaders.TurbineEconomy()
 __mods.Tech = __loaders.Tech()
 __mods.WindSchema = __loaders.WindSchema()
 __mods.GoalsLogic = __loaders.GoalsLogic()
+__mods.EventClock = __loaders.EventClock()
 __mods.MutationLogic = __loaders.MutationLogic()
 __mods.WheelLogic = __loaders.WheelLogic()
 local S = __mods.WindSchema

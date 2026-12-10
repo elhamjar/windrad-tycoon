@@ -206,6 +206,7 @@ echo "== M16: Mutationen, Wind Rush, Freunde =="
 	wrap WindSchema $SRC/ServerScriptService/Server/Services/WindSchema.luau
 	wrap GoalsLogic $SRC/ServerScriptService/Server/Services/GoalsLogic.luau
 	wrap ParkLogic $SRC/ServerScriptService/Server/Services/ParkLogic.luau
+	wrap EventClock $SRC/ReplicatedStorage/Shared/EventClock.luau
 	wrap MutationLogic $SRC/ServerScriptService/Server/Services/MutationLogic.luau
 	cat _m16_cases.luau
 } > _m16_run.luau
@@ -220,6 +221,7 @@ echo "== M18: Glücksrad =="
 	wrap Tech $SRC/ReplicatedStorage/Shared/Tech.luau
 	wrap WindSchema $SRC/ServerScriptService/Server/Services/WindSchema.luau
 	wrap GoalsLogic $SRC/ServerScriptService/Server/Services/GoalsLogic.luau
+	wrap EventClock $SRC/ReplicatedStorage/Shared/EventClock.luau
 	wrap MutationLogic $SRC/ServerScriptService/Server/Services/MutationLogic.luau
 	wrap WheelLogic $SRC/ServerScriptService/Server/Services/WheelLogic.luau
 	cat _m18_cases.luau

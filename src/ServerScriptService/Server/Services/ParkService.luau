@@ -18,6 +18,7 @@ local PlotLayout = require(Shared.PlotLayout)
 local Remotes = require(Shared.Remotes)
 local Tech = require(Shared.Tech)
 local TurbineEconomy = require(Shared.TurbineEconomy)
+local EventClock = require(Shared.EventClock)
 
 local AfkService = require(script.Parent.AfkService)
 local DataService = require(script.Parent.DataService)
@@ -1006,6 +1007,7 @@ function ParkService.init()
 				end
 			end
 			local rushOn = MutationLogic.rush(os.time())
+			local megaOn = EventClock.mega(os.time()) -- M20: wöchentlicher Mega Storm (×3, Rainbow- und Charged-Chancen)
 			local month = (os.date("!*t", os.time()) :: any).month :: number -- Frosty (Dezember, UTC)
 			for player, park in parks do
 				local ok, err = pcall(function()
@@ -1022,7 +1024,7 @@ function ParkService.init()
 						rng = rng,
 						hour = weather.hour,
 						h2Price = weather.h2Price,
-						boost = MutationLogic.boost(park.friends, rushOn),
+						boost = MutationLogic.boost(park.friends, rushOn, megaOn),
 					}
 					local fired = weather.fired
 					if exposed and fired == "defect" then
@@ -1041,7 +1043,8 @@ function ParkService.init()
 					end
 					local hits
 					hits, park.mutSeen = MutationLogic.step(park.data, park.mutSeen,
-						{ storm = env.storm, hour = weather.hour, rush = rushOn, month = month }, dt, rng, ParkLogic.repairing(park.rt))
+						{ storm = env.storm or megaOn, hour = weather.hour, rush = rushOn or megaOn, month = month }, dt, rng,
+						ParkLogic.repairing(park.rt))
 					-- nur Studio: Spieler-Attribut DebugMut = "<id>" mutiert die erste Turbine ohne Mutation (Test per MCP)
 					local debugMut = if studio then player:GetAttribute("DebugMut") else nil
 					if type(debugMut) == "string" then

@@ -9,6 +9,7 @@
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local WindConfig = require(Shared.Config.WindConfig)
 local TurbineEconomy = require(Shared.TurbineEconomy)
+local EventClock = require(Shared.EventClock)
 local WindSchema = require(script.Parent.WindSchema)
 
 type Data = WindSchema.Data
@@ -34,19 +35,13 @@ function MutationLogic.isNight(hour: number?): boolean
 	return hour >= WindConfig.MUT_NIGHT_FROM or hour < WindConfig.MUT_NIGHT_TO
 end
 
--- Wind Rush nach der Unix-Zeit: (läuft gerade, Sekunden bis Ende bzw. bis zum Start)
-function MutationLogic.rush(now: number): (boolean, number)
-	local phase = now % WindConfig.RUSH_EVERY
-	if phase < WindConfig.RUSH_S then
-		return true, WindConfig.RUSH_S - phase
-	end
-	return false, WindConfig.RUSH_EVERY - phase
-end
+-- Wind Rush nach der Unix-Zeit: (läuft gerade, Sekunden bis Ende bzw. bis zum Start). M20: Zeitplan in Shared.
+MutationLogic.rush = EventClock.rush
 
--- Freunde-Bonus und Rush als ein Faktor für ParkLogic.Env.boost
-function MutationLogic.boost(friends: number, rush: boolean): number
+-- Freunde-Bonus und Event (Rush ×2, Mega Storm ×3) als ein Faktor für ParkLogic.Env.boost
+function MutationLogic.boost(friends: number, rush: boolean, mega: boolean?): number
 	local f = math.clamp(math.floor(friends), 0, WindConfig.FRIEND_MAX)
-	return (1 + WindConfig.FRIEND_BOOST * f) * (if rush then WindConfig.RUSH_MUL else 1)
+	return (1 + WindConfig.FRIEND_BOOST * f) * EventClock.mul(rush, mega == true)
 end
 
 -- Setzt die Mutation, wenn sie höher ist als die vorhandene. Liefert true bei Änderung.

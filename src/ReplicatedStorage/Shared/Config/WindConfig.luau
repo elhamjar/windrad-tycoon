@@ -415,6 +415,8 @@ WindConfig.DEX_BONUS = 0.05 -- Index-Belohnung: +5 % Ertrag für immer je entdec
 WindConfig.RUSH_EVERY = 1200
 WindConfig.RUSH_S = 150
 WindConfig.RUSH_MUL = 2
+-- M20: Mega Storm, wöchentlich zur festen Zeit (os.date wday: 1 = Sonntag, 7 = Samstag), ×MEGA_MUL für MEGA_S s
+WindConfig.MEGA_WDAY, WindConfig.MEGA_HOUR, WindConfig.MEGA_S, WindConfig.MEGA_MUL = 7, 18, 600, 3
 -- M16: Freunde im Server: je Freund +FRIEND_BOOST Ertrag, höchstens FRIEND_MAX Freunde
 WindConfig.FRIEND_BOOST = 0.1
 WindConfig.FRIEND_MAX = 3

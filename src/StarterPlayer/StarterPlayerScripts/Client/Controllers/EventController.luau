@@ -14,6 +14,7 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local WindConfig = require(Shared.Config.WindConfig)
+local EventClock = require(Shared.EventClock)
 local SettingsController = require(script.Parent.SettingsController)
 
 local EventController = {}
@@ -21,6 +22,7 @@ local EventController = {}
 local PANEL = Color3.fromRGB(52, 72, 196)
 local GOLD = Color3.fromRGB(255, 200, 40)
 local RUSH = Color3.fromRGB(255, 90, 220)
+local MEGA = Color3.fromRGB(150, 70, 255) -- M20: Mega Storm
 local TEXT = Color3.fromRGB(255, 255, 255)
 local MUTED = Color3.fromRGB(205, 210, 255)
 local OUTLINE = Color3.fromRGB(16, 20, 54)
@@ -62,15 +64,11 @@ local function clock(s: number): string
 	return ("%d:%02d"):format(s // 60, s % 60)
 end
 
--- gleiche Formel wie MutationLogic.rush (Server); Serverzeit über GetServerTimeNow
+-- M20: Zeitplan aus Shared/EventClock (gleich wie auf dem Server); Serverzeit über GetServerTimeNow
 local function rushState(): (boolean, number)
-	local now = math.floor(Workspace:GetServerTimeNow())
-	local phase = now % WindConfig.RUSH_EVERY
-	if phase < WindConfig.RUSH_S then
-		return true, WindConfig.RUSH_S - phase
-	end
-	return false, WindConfig.RUSH_EVERY - phase
+	return EventClock.rush(math.floor(Workspace:GetServerTimeNow()))
 end
+
 
 local function readJson(name: string): { [string]: any }
 	local raw = Players.LocalPlayer:GetAttribute(name)
@@ -285,20 +283,32 @@ function EventController.start()
 
 	-- Pille 2×/s aktualisieren; Banner beim Übergang „aus → an“
 	task.spawn(function()
-		local wasOn = rushState()
+		local wasOn: boolean = (rushState())
+		local wasMega: boolean = (EventClock.mega(Workspace:GetServerTimeNow()))
 		while true do
 			local on, left = rushState()
+			-- M20: Mega Storm hat Vorrang; in der Stunde davor zählt die Pille dorthin herunter
+			local mega, megaLeft = EventClock.mega(Workspace:GetServerTimeNow())
 			local friends = player:GetAttribute("Friends")
 			local f = if type(friends) == "number" then math.min(friends, WindConfig.FRIEND_MAX) else 0
 			local friendText = if f > 0 then (" · Friends +%d%%"):format(math.round(f * WindConfig.FRIEND_BOOST * 100)) else ""
-			if on then
+			if mega then
+				pillText.Text = ("MEGA STORM ×%d  %s"):format(WindConfig.MEGA_MUL, clock(megaLeft))
+				pill.BackgroundColor3 = MEGA
+			elseif megaLeft <= 3600 then
+				pillText.Text = ("Mega Storm in %s"):format(clock(megaLeft))
+				pill.BackgroundColor3 = MEGA
+			elseif on then
 				pillText.Text = ("WIND RUSH ×%d  %s%s"):format(WindConfig.RUSH_MUL, clock(left), friendText)
 				pill.BackgroundColor3 = RUSH
 			else
 				pillText.Text = ("Wind Rush in %s%s"):format(clock(left), friendText)
 				pill.BackgroundColor3 = if left <= 60 then GOLD else PANEL
 			end
-			if on and not wasOn then
+			if (on and not wasOn and not mega) or (mega and not wasMega) then
+				banner.Text = if mega then ("MEGA STORM! ×%d INCOME"):format(WindConfig.MEGA_MUL)
+					else ("WIND RUSH! ×%d INCOME"):format(WindConfig.RUSH_MUL)
+				banner.TextColor3 = if mega then MEGA else RUSH
 				banner.Visible = true
 				bannerScale.Scale = 0.3
 				TweenService:Create(bannerScale, TweenInfo.new(0.5, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
@@ -307,11 +317,11 @@ function EventController.start()
 					banner.Visible = false
 				end)
 			end
-			if on or left <= 10 then -- kurzer Puls, damit man den Rush bemerkt
+			if on or mega or left <= 10 then -- kurzer Puls, damit man das Event bemerkt
 				pillScale.Scale = 1.08
 				TweenService:Create(pillScale, TweenInfo.new(0.4), { Scale = 1 }):Play()
 			end
-			wasOn = on
+			wasOn, wasMega = on, mega
 			task.wait(0.5)
 		end
 	end)

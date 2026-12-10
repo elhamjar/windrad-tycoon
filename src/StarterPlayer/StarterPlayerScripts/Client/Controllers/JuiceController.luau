@@ -14,6 +14,7 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local WindConfig = require(Shared.Config.WindConfig)
+local EventClock = require(Shared.EventClock)
 
 local JuiceController = {}
 
@@ -192,7 +193,7 @@ function JuiceController.start()
 		end
 		local pos = camera.CFrame.Position
 		local now = math.floor(Workspace:GetServerTimeNow())
-		local on = now % WindConfig.RUSH_EVERY < WindConfig.RUSH_S
+		local on = EventClock.rush(now) or EventClock.mega(now) -- M20: Farbton auch beim Mega Storm
 		rushK += ((if on then 1 else 0) - rushK) * (1 - math.exp(-dt / 1.5))
 		tint.TintColor = Color3.new(1, 1, 1):Lerp(Color3.fromRGB(255, 236, 205), rushK)
 		tint.Saturation = 0.15 * rushK

@@ -19,6 +19,7 @@ __mods.Tech = __loaders.Tech()
 __mods.WindSchema = __loaders.WindSchema()
 __mods.GoalsLogic = __loaders.GoalsLogic()
 __mods.ParkLogic = __loaders.ParkLogic()
+__mods.EventClock = __loaders.EventClock()
 __mods.MutationLogic = __loaders.MutationLogic()
 local E = __mods.TurbineEconomy
 local S = __mods.WindSchema
@@ -193,6 +194,24 @@ do -- M19: Index-Belohnung und Frosty
 		q.turbines[1].mut = "aurora"
 		return M.apply(q, 1, "frosty") and q.turbines[1].mut == "frosty"
 	end)())
+end
+
+do -- M20: Mega Storm (Samstag 18:00 UTC); 2024-01-06 war ein Samstag, 00:00 UTC = 1704499200
+	local EC = __mods.EventClock
+	local start = 1704499200 + 18 * 3600
+	local on, left = EC.mega(start)
+	check("M20: Mega startet Sa 18:00", on and left == C.MEGA_S)
+	on, left = EC.mega(start + C.MEGA_S - 1)
+	check("M20: letzte Sekunde läuft", on and left == 1)
+	on, left = EC.mega(start + C.MEGA_S)
+	check("M20: danach eine Woche Pause", not on and left == 7 * 86400 - C.MEGA_S)
+	on, left = EC.mega(start - 10)
+	check("M20: 10 s vorher Countdown", not on and left == 10)
+	on, left = EC.mega(1704499200 + 86400 + 3600) -- Sonntag 01:00
+	check("M20: Sonntag zählt zum nächsten Samstag", not on and left == start + 7 * 86400 - (1704499200 + 86400 + 3600))
+	check("M20: Faktoren", EC.mul(false, false) == 1 and EC.mul(true, false) == C.RUSH_MUL and EC.mul(true, true) == C.MEGA_MUL)
+	check("M20: boost mit Mega", M.boost(0, false, true) == C.MEGA_MUL and M.boost(0, true) == C.RUSH_MUL)
+	check("M20: rush unverändert", M.rush(0) == true and select(2, M.rush(C.RUSH_S)) == C.RUSH_EVERY - C.RUSH_S)
 end
 
 print(fails == 0 and "ALL PASS" or ("FAILURES: " .. fails))

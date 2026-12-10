@@ -284,8 +284,9 @@ function WorldBuilder.build(): { Model }
 	local top = WorldBuilder.LAND_TOP
 	part({
 		Name = "Land",
-			Size = Vector3.new(width, 4, 440),
-		Position = Vector3.new(0, top - 2, -220),
+		-- endet 0.2 vor der Kaikante: gleiche Vorderfläche bei z = 0 flimmerte (Gras gegen Beton)
+		Size = Vector3.new(width, 4, 439.8),
+		Position = Vector3.new(0, top - 2, -220.1),
 		Material = Enum.Material.Grass,
 		Color = Color3.fromRGB(112, 146, 100),
 	}, world)
@@ -306,7 +307,7 @@ function WorldBuilder.build(): { Model }
 	part({ -- dunkle Kaikante
 		Name = "QuayEdge",
 		Size = Vector3.new(width, 0.3, 0.6),
-		Position = Vector3.new(0, top + 0.2, -0.3),
+		Position = Vector3.new(0, top + 0.2, -0.25), -- steht 0.05 vor dem Kai, keine gemeinsame Fläche
 		Material = Enum.Material.Concrete,
 		Color = Color3.fromRGB(96, 104, 112),
 		CastShadow = false,

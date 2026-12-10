@@ -121,7 +121,8 @@ WindConfig.CODES = { BREEZE = 600, WINDPOWER = 900, RELEASE = 1200 } :: { [strin
 WindConfig.CODE_MIN = 2500
 -- M15: Klänge (Creator Store, frei). Musik von APM (lizenziert für Roblox).
 WindConfig.SOUNDS = {
-	music = { "rbxassetid://1842265339", "rbxassetid://1843197585" },
+	-- fröhlich, Küste: Sail Boat, Happy Daze (APM), Sunny Afternoon Ukulele & Whistle (DistroKid)
+	music = { "rbxassetid://1840007459", "rbxassetid://1839993539", "rbxassetid://73306410221084" },
 	click = "rbxassetid://15051647685",
 	buy = "rbxassetid://135483737426662",
 	success = "rbxassetid://99465753537158",

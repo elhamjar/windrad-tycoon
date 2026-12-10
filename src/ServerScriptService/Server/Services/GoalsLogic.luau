@@ -8,6 +8,7 @@
 
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local WindConfig = require(Shared.Config.WindConfig)
+local Codes = require(script.Parent.Codes)
 local Tech = require(Shared.Tech)
 local WindSchema = require(script.Parent.WindSchema)
 
@@ -135,7 +136,7 @@ local ACH: { AchRule } = {
 -- M15: Promo-Code einlösen (Großschreibung egal, Leerzeichen am Rand egal). Liefert (ok, Meldung, Betrag).
 function GoalsLogic.redeemCode(data: Data, raw: string): (boolean, string, number)
 	local code = string.upper((string.gsub(raw, "^%s*(.-)%s*$", "%1")))
-	local seconds = WindConfig.CODES[code]
+	local seconds = Codes[code]
 	if not seconds then
 		return false, "Unknown code.", 0
 	end

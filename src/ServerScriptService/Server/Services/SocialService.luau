@@ -74,6 +74,10 @@ function SocialService.init(top: number, dataOf: (Player) -> Data?, changed: (Pl
 		if not owner or not likerData or not ownerData or not pad or not root or not root:IsA("BasePart") then
 			return
 		end
+		if player.AccountAge < WindConfig.LIKE_MIN_ACCOUNT_DAYS then
+			notify:FireClient(player, ("Likes unlock when your Roblox account is %d days old."):format(WindConfig.LIKE_MIN_ACCOUNT_DAYS), "info")
+			return
+		end
 		if (root.Position - pad.Position).Magnitude > LIKE_REACH then
 			notify:FireClient(player, "Visit the park first, then like it.", "info")
 			return

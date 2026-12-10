@@ -589,6 +589,7 @@ function HudController.start()
 	local tabBadges: { [string]: TextLabel } = {}
 	local tabBar = Instance.new("Frame")
 	tabBar.Size = UDim2.new(1, 0, 0, 36)
+	tabBar.Name = "TabBar"
 	tabBar.BackgroundTransparency = 1
 	tabBar.Parent = upgradesPanel
 	for i, t in TABS do
@@ -744,7 +745,34 @@ function HudController.start()
 	-- Zeilen wachsen mit dem Text (lange Beschreibungen auf schmalen Bildschirmen), mindestens TOUCH hoch.
 	local companyPanel = panel(gui)
 	companyPanel.Visible = false
-	local companyScroller = scrollList(companyPanel)
+	-- Audit 2026-12-11: vier Tabs statt einer langen Liste (Kinder fanden „Repower“ nicht); je Tab eine eigene Liste
+	local COMPANY_TABS = { { id = "repower", name = "Repower" }, { id = "sites", name = "Sites" },
+		{ id = "paint", name = "Paint" }, { id = "hq", name = "Research" } }
+	local companyLists: { [string]: ScrollingFrame } = {}
+	local companyTabButtons: { [string]: TextButton } = {}
+	local companyTab = "repower"
+	local companyTabBar = Instance.new("Frame")
+	companyTabBar.Name = "TabBar"
+	companyTabBar.Size = UDim2.new(1, 0, 0, 36)
+	companyTabBar.BackgroundTransparency = 1
+	companyTabBar.Parent = companyPanel
+	for i, t in COMPANY_TABS do
+		local s = scrollList(companyPanel)
+		s.Size = UDim2.new(1, 0, 1, -44)
+		s.Position = UDim2.fromOffset(0, 44)
+		s.Visible = t.id == companyTab
+		companyLists[t.id] = s
+		local b = button(companyTabBar, 0, function()
+			companyTab = t.id
+			render()
+		end)
+		b.Size = UDim2.new(1 / #COMPANY_TABS, -6, 1, 0)
+		b.Position = UDim2.new((i - 1) / #COMPANY_TABS, if i == 1 then 0 else 6, 0, 0)
+		b.TextSize = 15
+		b.Text = t.name
+		companyTabButtons[t.id] = b
+	end
+	local companyScroller = companyLists.repower -- companyLabel/companyRow hängen an die Liste des aktuellen Abschnitts
 	local companyOrder = 0
 	local function companyLabel(textSize: number): TextLabel
 		companyOrder += 1
@@ -800,6 +828,7 @@ function HudController.start()
 	end)
 
 	-- M7: Standorte (aktueller Standort, Spezialisierung, Liste mit Reisen)
+	companyScroller = companyLists.sites
 	companyLabel(18).Text = "Sites"
 	local siteInfo = companyLabel(15)
 	local _, specInfo, specBtn = companyRow(function()
@@ -817,6 +846,7 @@ function HudController.start()
 		siteById[s.id] = s
 	end
 	-- M8: Lackierungen; Pass-Kauf zeigt Roblox selbst an (PromptGamePassPurchase), der Server prüft den Besitz
+	companyScroller = companyLists.paint
 	companyLabel(18).Text = "Paint"
 	local passRow, passInfo, passBtn = companyRow(function()
 		local id = num("PassId")
@@ -832,6 +862,7 @@ function HudController.start()
 		end)
 		table.insert(skinRows, { row = skinRow, info = info, btn = btn })
 	end
+	companyScroller = companyLists.hq
 	companyLabel(18).Text = "Research"
 	local researchRows: { { info: TextLabel, btn: TextButton } } = {}
 	for _, r in WindConfig.RESEARCH do
@@ -1002,7 +1033,9 @@ function HudController.start()
 			local best: GuiObject?, fallback: GuiObject? = nil, nil
 			for _, d in p:GetDescendants() do
 				local parent = d.Parent
-				if d:IsA("TextButton") and parent and parent:IsA("GuiObject") and parent.Visible and parent ~= tabBar then
+				local scr = d:FindFirstAncestorOfClass("ScrollingFrame") -- Company: Listen versteckter Tabs überspringen
+				if d:IsA("TextButton") and parent and parent:IsA("GuiObject") and parent.Visible and parent.Name ~= "TabBar"
+					and (scr == nil or scr.Visible) then
 					local y = d.AbsolutePosition.Y
 					if fallback == nil or y < fallback.AbsolutePosition.Y then
 						fallback = d
@@ -1341,6 +1374,11 @@ function HudController.start()
 			local p = tonumber(prices[kind])
 			return if p and p >= 0 then p else nil
 		end
+		-- Audit 2026-12-11: Upkeep/Market (Fachbegriffe) erst ab EVENTS_MIN_TURBINES, wie Stürme; Anfänger sehen nur Build
+		local early = turbines < WindConfig.EVENTS_MIN_TURBINES and num("Prestige") == 0
+		if early then
+			currentTab = "build"
+		end
 		local affordable = 0 -- Zähler am Upgrades-Knopf: was man sich jetzt leisten kann
 		local tabAfford: { [string]: number } = { build = 0, upkeep = 0, market = 0 }
 		for _, entry in UPGRADES do
@@ -1366,7 +1404,7 @@ function HudController.start()
 			local frame = row.buy.Parent :: Frame
 			local offered = tonumber(prices[x.kind]) ~= -2 -- an diesem Standort nicht angeboten
 			local tab = rowTab[frame]
-			if ok and offered then
+			if ok and offered and not (early and tab ~= "build") then
 				affordable += 1
 				tabAfford[tab] += 1
 			end
@@ -1391,6 +1429,7 @@ function HudController.start()
 		if upOpen then
 			for _, t in TABS do
 				local b = tabButtons[t.id]
+				b.Visible = not early or t.id == "build"
 				if t.id == currentTab then
 					b.BackgroundColor3 = BUTTON
 				else
@@ -1458,7 +1497,7 @@ function HudController.start()
 			-- M7: Wasserstoff
 			local h2 = num("H2")
 			local h2Price = tonumber(Workspace:GetAttribute("H2Price")) or WindConfig.H2_PRICE.mid
-			h2Info.Text = ("Hydrogen  %s kg\n%.2f cr/kg · electrolyser %s MW"):format(fmt(h2), h2Price, dec1(num("ElyMw")))
+			h2Info.Text = ("Hydrogen %s kg\n%.2f cr/kg · electrolyzer %s MW"):format(fmt(h2), h2Price, dec1(num("ElyMw")))
 			h2Btn.Text = if h2 >= 1 then "Sell\n" .. fmt(h2 * h2Price * (1 + num("Bonus") / 100)) else "Sell"
 			setEnabled(h2Btn, loaded and h2 >= 1)
 			showRow(h2Btn, currentTab == "market")
@@ -1621,12 +1660,21 @@ function HudController.start()
 			return
 		end
 
-		-- M5: Company-Panel
+		-- M5: Company-Panel (Audit: Tabs)
+		for id, s in companyLists do
+			s.Visible = id == companyTab
+			local b = companyTabButtons[id]
+			if id == companyTab then
+				b.BackgroundColor3 = BUTTON
+			else
+				secondary(b)
+			end
+		end
 		local gain = math.floor(num("RepowerGain"))
 		repowerInfo.Text = if gain > 0
 			then "Repowering resets all parks, money, upgrades and managers. You keep research, achievements, perks, know-how and unlocked sites."
-			else ("Repowering: +%d points now (each +%d%% income and +1 know-how). Possible from %s earned this run (now %s).")
-				:format(gain, math.floor(WindConfig.PRESTIGE_BONUS * 100 + 0.5), fmt(WindConfig.PRESTIGE_MIN), fmt(num("Earned")))
+			else ("Repowering unlocks at %s cr earned this run (now %s). Each point gives +%d%% income forever and +1 know-how.")
+				:format(fmt(WindConfig.PRESTIGE_MIN), fmt(num("Earned")), math.floor(WindConfig.PRESTIGE_BONUS * 100 + 0.5))
 		local armed = gain > 0 and os.clock() < repowerArmedUntil
 		repowerBtn.Text = if armed then ("Tap again\n(+%d)"):format(gain)
 			elseif gain > 0 then ("Repower\n+%d"):format(gain)

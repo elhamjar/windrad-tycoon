@@ -25,6 +25,7 @@ echo "== M0: PowerCurve, TurbineEconomy, WindModel, WindSchema =="
 	wrap PowerCurve $SRC/ReplicatedStorage/Shared/PowerCurve.luau
 	wrap TurbineEconomy $SRC/ReplicatedStorage/Shared/TurbineEconomy.luau
 	wrap WindModel $SRC/ReplicatedStorage/Shared/WindModel.luau
+	wrap Codes $SRC/ServerScriptService/Server/Services/Codes.luau
 	wrap WindSchema $SRC/ServerScriptService/Server/Services/WindSchema.luau
 	cat _cases.luau
 } > _m0_run.luau
@@ -38,6 +39,7 @@ echo "== M1: PlotLayout, ParkLogic =="
 	wrap TurbineEconomy $SRC/ReplicatedStorage/Shared/TurbineEconomy.luau
 	wrap Tech $SRC/ReplicatedStorage/Shared/Tech.luau
 	wrap PlotLayout $SRC/ReplicatedStorage/Shared/PlotLayout.luau
+	wrap Codes $SRC/ServerScriptService/Server/Services/Codes.luau
 	wrap WindSchema $SRC/ServerScriptService/Server/Services/WindSchema.luau
 	wrap GoalsLogic $SRC/ServerScriptService/Server/Services/GoalsLogic.luau
 	wrap ParkLogic $SRC/ServerScriptService/Server/Services/ParkLogic.luau
@@ -53,6 +55,7 @@ echo "== M2: Tagespreis, Ereignisse, Schiffe, Sturm, Vertrag =="
 	wrap TurbineEconomy $SRC/ReplicatedStorage/Shared/TurbineEconomy.luau
 	wrap Tech $SRC/ReplicatedStorage/Shared/Tech.luau
 	wrap WindModel $SRC/ReplicatedStorage/Shared/WindModel.luau
+	wrap Codes $SRC/ServerScriptService/Server/Services/Codes.luau
 	wrap WindSchema $SRC/ServerScriptService/Server/Services/WindSchema.luau
 	wrap GoalsLogic $SRC/ServerScriptService/Server/Services/GoalsLogic.luau
 	wrap ParkLogic $SRC/ServerScriptService/Server/Services/ParkLogic.luau
@@ -67,6 +70,7 @@ echo "== M3: Tagesbonus, Tagesaufgaben, Erfolge, Goldmöwe =="
 	wrap PowerCurve $SRC/ReplicatedStorage/Shared/PowerCurve.luau
 	wrap TurbineEconomy $SRC/ReplicatedStorage/Shared/TurbineEconomy.luau
 	wrap Tech $SRC/ReplicatedStorage/Shared/Tech.luau
+	wrap Codes $SRC/ServerScriptService/Server/Services/Codes.luau
 	wrap WindSchema $SRC/ServerScriptService/Server/Services/WindSchema.luau
 	wrap GoalsLogic $SRC/ServerScriptService/Server/Services/GoalsLogic.luau
 	wrap ParkLogic $SRC/ServerScriptService/Server/Services/ParkLogic.luau
@@ -81,6 +85,7 @@ echo "== M4: Manager, Sparmodus, Offline-Ertrag =="
 	wrap PowerCurve $SRC/ReplicatedStorage/Shared/PowerCurve.luau
 	wrap TurbineEconomy $SRC/ReplicatedStorage/Shared/TurbineEconomy.luau
 	wrap Tech $SRC/ReplicatedStorage/Shared/Tech.luau
+	wrap Codes $SRC/ServerScriptService/Server/Services/Codes.luau
 	wrap WindSchema $SRC/ServerScriptService/Server/Services/WindSchema.luau
 	wrap GoalsLogic $SRC/ServerScriptService/Server/Services/GoalsLogic.luau
 	wrap ParkLogic $SRC/ServerScriptService/Server/Services/ParkLogic.luau
@@ -96,6 +101,7 @@ echo "== M5: Forschung, Repowering, Konzernzentrale, Autopilot =="
 	wrap PowerCurve $SRC/ReplicatedStorage/Shared/PowerCurve.luau
 	wrap TurbineEconomy $SRC/ReplicatedStorage/Shared/TurbineEconomy.luau
 	wrap Tech $SRC/ReplicatedStorage/Shared/Tech.luau
+	wrap Codes $SRC/ServerScriptService/Server/Services/Codes.luau
 	wrap WindSchema $SRC/ServerScriptService/Server/Services/WindSchema.luau
 	wrap GoalsLogic $SRC/ServerScriptService/Server/Services/GoalsLogic.luau
 	wrap ParkLogic $SRC/ServerScriptService/Server/Services/ParkLogic.luau
@@ -112,6 +118,7 @@ echo "== M6: Ausbauten, Solar, Batterie, Versicherung, Liefervertraege =="
 	wrap PowerCurve $SRC/ReplicatedStorage/Shared/PowerCurve.luau
 	wrap TurbineEconomy $SRC/ReplicatedStorage/Shared/TurbineEconomy.luau
 	wrap Tech $SRC/ReplicatedStorage/Shared/Tech.luau
+	wrap Codes $SRC/ServerScriptService/Server/Services/Codes.luau
 	wrap WindSchema $SRC/ServerScriptService/Server/Services/WindSchema.luau
 	wrap GoalsLogic $SRC/ServerScriptService/Server/Services/GoalsLogic.luau
 	wrap ParkLogic $SRC/ServerScriptService/Server/Services/ParkLogic.luau
@@ -129,6 +136,7 @@ echo "== M7: Standorte, Onshore, Wasserstoff =="
 	wrap TurbineEconomy $SRC/ReplicatedStorage/Shared/TurbineEconomy.luau
 	wrap Tech $SRC/ReplicatedStorage/Shared/Tech.luau
 	wrap WindModel $SRC/ReplicatedStorage/Shared/WindModel.luau
+	wrap Codes $SRC/ServerScriptService/Server/Services/Codes.luau
 	wrap WindSchema $SRC/ServerScriptService/Server/Services/WindSchema.luau
 	wrap GoalsLogic $SRC/ServerScriptService/Server/Services/GoalsLogic.luau
 	wrap ParkLogic $SRC/ServerScriptService/Server/Services/ParkLogic.luau
@@ -145,6 +153,7 @@ echo "== M8: Advent, Lackierungen, Rangliste =="
 	wrap PowerCurve $SRC/ReplicatedStorage/Shared/PowerCurve.luau
 	wrap TurbineEconomy $SRC/ReplicatedStorage/Shared/TurbineEconomy.luau
 	wrap Tech $SRC/ReplicatedStorage/Shared/Tech.luau
+	wrap Codes $SRC/ServerScriptService/Server/Services/Codes.luau
 	wrap WindSchema $SRC/ServerScriptService/Server/Services/WindSchema.luau
 	wrap GoalsLogic $SRC/ServerScriptService/Server/Services/GoalsLogic.luau
 	wrap ParkLogic $SRC/ServerScriptService/Server/Services/ParkLogic.luau
@@ -161,6 +170,7 @@ echo "== M9: Pruefliste, Lasttest =="
 	wrap PowerCurve $SRC/ReplicatedStorage/Shared/PowerCurve.luau
 	wrap TurbineEconomy $SRC/ReplicatedStorage/Shared/TurbineEconomy.luau
 	wrap Tech $SRC/ReplicatedStorage/Shared/Tech.luau
+	wrap Codes $SRC/ServerScriptService/Server/Services/Codes.luau
 	wrap WindSchema $SRC/ServerScriptService/Server/Services/WindSchema.luau
 	wrap GoalsLogic $SRC/ServerScriptService/Server/Services/GoalsLogic.luau
 	wrap ParkLogic $SRC/ServerScriptService/Server/Services/ParkLogic.luau
@@ -178,6 +188,7 @@ echo "== M11: AFK-Lounge, Arcade =="
 	wrap PowerCurve $SRC/ReplicatedStorage/Shared/PowerCurve.luau
 	wrap TurbineEconomy $SRC/ReplicatedStorage/Shared/TurbineEconomy.luau
 	wrap Tech $SRC/ReplicatedStorage/Shared/Tech.luau
+	wrap Codes $SRC/ServerScriptService/Server/Services/Codes.luau
 	wrap WindSchema $SRC/ServerScriptService/Server/Services/WindSchema.luau
 	wrap GoalsLogic $SRC/ServerScriptService/Server/Services/GoalsLogic.luau
 	wrap ParkLogic $SRC/ServerScriptService/Server/Services/ParkLogic.luau
@@ -203,6 +214,7 @@ echo "== M16: Mutationen, Wind Rush, Freunde =="
 	wrap PowerCurve $SRC/ReplicatedStorage/Shared/PowerCurve.luau
 	wrap TurbineEconomy $SRC/ReplicatedStorage/Shared/TurbineEconomy.luau
 	wrap Tech $SRC/ReplicatedStorage/Shared/Tech.luau
+	wrap Codes $SRC/ServerScriptService/Server/Services/Codes.luau
 	wrap WindSchema $SRC/ServerScriptService/Server/Services/WindSchema.luau
 	wrap GoalsLogic $SRC/ServerScriptService/Server/Services/GoalsLogic.luau
 	wrap ParkLogic $SRC/ServerScriptService/Server/Services/ParkLogic.luau
@@ -219,6 +231,7 @@ echo "== M18: Glücksrad =="
 	wrap PowerCurve $SRC/ReplicatedStorage/Shared/PowerCurve.luau
 	wrap TurbineEconomy $SRC/ReplicatedStorage/Shared/TurbineEconomy.luau
 	wrap Tech $SRC/ReplicatedStorage/Shared/Tech.luau
+	wrap Codes $SRC/ServerScriptService/Server/Services/Codes.luau
 	wrap WindSchema $SRC/ServerScriptService/Server/Services/WindSchema.luau
 	wrap GoalsLogic $SRC/ServerScriptService/Server/Services/GoalsLogic.luau
 	wrap EventClock $SRC/ReplicatedStorage/Shared/EventClock.luau

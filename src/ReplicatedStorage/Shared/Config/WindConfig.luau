@@ -117,7 +117,6 @@ WindConfig.AFK_RATE = 0.25
 WindConfig.AFK_MIN_EPS = 2
 WindConfig.AFK_PAY_S = 30
 -- M15: Promo-Codes (Großschreibung egal): Code → Sekunden typischer Einnahmen, mindestens CODE_MIN. Je Spieler einmal.
-WindConfig.CODES = { BREEZE = 600, WINDPOWER = 900, RELEASE = 1200 } :: { [string]: number }
 WindConfig.CODE_MIN = 2500
 -- M15: Klänge (Creator Store, frei). Musik von APM (lizenziert für Roblox).
 WindConfig.SOUNDS = {
@@ -141,6 +140,7 @@ WindConfig.ARCADE_REACH = 16 -- studs: Start nur am Automaten
 WindConfig.LIKES_PER_DAY = 20
 WindConfig.LIKE_REWARD_S = 30
 WindConfig.LIKE_MIN = 100
+WindConfig.LIKE_MIN_ACCOUNT_DAYS = 3 -- Audit: frische Zweitkonten können nicht für Belohnungen liken
 -- Server-Ziel: alle zusammen verdienen in GOAL_ROUND_S so viel wie GOAL_SHARE der typischen Einnahmen aller,
 -- dann bekommt jeder GOAL_REWARD_S eigene typische Einnahmen. Je Runde einmal.
 WindConfig.GOAL_ROUND_S = 1200
@@ -268,7 +268,7 @@ WindConfig.EXTRAS = {
 	{ kind = "pv", name = "Solar field", desc = "solar power by day", cost = { 8000, 25000, 75000, 220000, 650000 }, value = 0 },
 	{ kind = "bat", name = "Battery", desc = "stores cheap power, sells it dear", cost = { 6000, 20000, 60000, 180000, 500000 }, value = 0 },
 	-- M7 (Z. 872, 1193): Elektrolyseur und Pachtfläche (nur an Land)
-	{ kind = "ely", name = "Electrolyser", desc = "turns power into hydrogen", cost = { 10000, 35000, 1e5, 3e5, 9e5 }, value = 0 },
+	{ kind = "ely", name = "Electrolyzer", desc = "turns power into hydrogen", cost = { 10000, 35000, 1e5, 3e5, 9e5 }, value = 0 },
 	{ kind = "area", name = "Land lease", desc = "room for more turbines", cost = { 6000, 25000, 1e5, 4e5, 1.5e6 }, value = 0 },
 } :: { Extra }
 WindConfig.LIDAR_FORECAST_S = 180
@@ -288,8 +288,8 @@ WindConfig.INS_WAIT_S = 60 -- Wartezeit nach dem Einschalten (Prämie läuft sch
 -- im Mittel ≤ 0,95 (= Tagesmittel) und Abschlussgebühr, damit kein Vertrag immer gewinnt (Analyse 2.5).
 export type PpaKind = { id: string, name: string, days: number, lo: number, hi: number }
 WindConfig.PPA_KINDS = {
-	{ id = "dc", name = "Data centre", days = 1, lo = 0.85, hi = 1.0 },
-	{ id = "alu", name = "Aluminium smelter", days = 3, lo = 0.8, hi = 0.95 },
+	{ id = "dc", name = "Data center", days = 1, lo = 0.85, hi = 1.0 },
+	{ id = "alu", name = "Aluminum smelter", days = 3, lo = 0.8, hi = 0.95 },
 	{ id = "rail", name = "Railway", days = 0.5, lo = 0.88, hi = 1.02 },
 } :: { PpaKind }
 WindConfig.PPA_WINDOW_S = 600
@@ -428,12 +428,12 @@ WindConfig.SNOW_MONTH = 12 -- M17: Schneefall (nur Optik) in diesem Monat (UTC)
 -- kh (Know-how). weight = relative Chance; Prozente stehen im Rad (Transparenz wie bei Roblox für Zufall verlangt).
 export type WheelSlot = { kind: string, label: string, weight: number, secs: number?, min: number?, mut: string?, kh: number?, color: Color3 }
 WindConfig.WHEEL = {
-	{ kind = "cash", label = "Cash ×1", weight = 30, secs = 120, min = 800, color = Color3.fromRGB(64, 206, 76) },
+	{ kind = "cash", label = "Small cash", weight = 30, secs = 120, min = 800, color = Color3.fromRGB(64, 206, 76) },
 	{ kind = "mut", label = "Golden", weight = 14, mut = "golden", color = Color3.fromRGB(255, 200, 40) },
-	{ kind = "cash", label = "Cash ×3", weight = 18, secs = 360, min = 2000, color = Color3.fromRGB(40, 170, 90) },
-	{ kind = "kh", label = "+1 Know-how", weight = 8, kh = 1, color = Color3.fromRGB(150, 110, 255) },
+	{ kind = "cash", label = "Big cash", weight = 18, secs = 360, min = 2000, color = Color3.fromRGB(40, 170, 90) },
+	{ kind = "kh", label = "+1 know-how", weight = 8, kh = 1, color = Color3.fromRGB(150, 110, 255) },
 	{ kind = "mut", label = "Charged", weight = 8, mut = "charged", color = Color3.fromRGB(70, 200, 255) },
-	{ kind = "cash", label = "Cash ×10", weight = 12, secs = 1200, min = 5000, color = Color3.fromRGB(255, 150, 28) },
+	{ kind = "cash", label = "Huge cash", weight = 12, secs = 1200, min = 5000, color = Color3.fromRGB(255, 150, 28) },
 	{ kind = "mut", label = "Aurora", weight = 3, mut = "aurora", color = Color3.fromRGB(120, 255, 170) },
 	{ kind = "mut", label = "RAINBOW", weight = 1, mut = "rainbow", color = Color3.fromRGB(255, 90, 220) },
 } :: { WheelSlot }

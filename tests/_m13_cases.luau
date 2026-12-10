@@ -10,6 +10,7 @@ local function check(name, cond)
 end
 
 __mods.WindConfig = __loaders.WindConfig()
+__mods.Codes = if __loaders.Codes then __loaders.Codes() else nil
 Shared.Config = { WindConfig = __mods.WindConfig }
 local C = __mods.WindConfig
 __mods.PlotLayout = __loaders.PlotLayout()

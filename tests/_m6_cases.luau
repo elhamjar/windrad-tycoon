@@ -23,6 +23,7 @@ local function seq(list)
 end
 
 __mods.WindConfig = __loaders.WindConfig()
+__mods.Codes = if __loaders.Codes then __loaders.Codes() else nil
 Shared.Config = { WindConfig = __mods.WindConfig }
 local C = __mods.WindConfig
 __mods.PowerCurve = __loaders.PowerCurve()
@@ -278,7 +279,7 @@ do
 	plain.ppa = { kind = "dc", f = 0.9, untilAt = NOW + 600 }
 	check("mit Vertrag zählt der Festpreis", near(K.tick(plain, K.newRuntime(), env(12, 1.5), 1), 6 * 0.9))
 	check("vor Ablauf läuft er weiter", K.ppaEnd(plain, NOW + 599) == nil and plain.ppa ~= nil)
-	check("nach Ablauf endet er", K.ppaEnd(plain, NOW + 600) == "Data centre" and plain.ppa == nil)
+	check("nach Ablauf endet er", K.ppaEnd(plain, NOW + 600) == "Data center" and plain.ppa == nil)
 end
 
 -- Repowering setzt die Ausbauten zurück, Versicherung und Vertrag bleiben

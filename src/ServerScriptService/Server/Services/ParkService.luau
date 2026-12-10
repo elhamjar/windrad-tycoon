@@ -548,7 +548,7 @@ function ParkService.init()
 		end
 		if site.placeId ~= 0 and site.placeId ~= game.PlaceId and not RunService:IsStudio() then
 			travelling[player] = true
-			Remotes.event("Notify"):FireClient(player, ("Travelling to %s …"):format(site.name), "info")
+			Remotes.event("Notify"):FireClient(player, ("Traveling to %s …"):format(site.name), "info")
 			task.spawn(function()
 				local ok, err = pcall(function()
 					TeleportService:TeleportAsync(site.placeId, { player })

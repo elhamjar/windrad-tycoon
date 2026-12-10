@@ -8,6 +8,7 @@
 
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local WindConfig = require(Shared.Config.WindConfig)
+local Codes = require(script.Parent.Codes)
 
 export type Turbine = { cond: number, down: boolean, ins: boolean?, mut: string? } -- ins: Ausfall war versichert (M6); mut: Mutation (M16)
 
@@ -337,7 +338,7 @@ function WindSchema.sanitize(raw: any): Data
 		end
 	end
 	if type(source.codes) == "table" then
-		for code in WindConfig.CODES do
+		for code in Codes do
 			if source.codes[code] == true then
 				data.codes[code] = true
 			end

@@ -520,7 +520,7 @@ local function square(parent: Instance, top: number, rng: Random)
 	end
 	-- Wind-Denkmal: Brunnen mit weißem Windrad
 	cyl(parent, "FountainRim", 1.6, 18, CFrame.new(0, y + 0.8, -164) * UPRIGHT, STONE, Enum.Material.Concrete, true)
-	local water = cyl(parent, "FountainWater", 0.2, 16.4, CFrame.new(0, y + 1.5, -164) * UPRIGHT, Color3.fromRGB(70, 150, 190), Enum.Material.Glass)
+	local water = cyl(parent, "FountainWater", 0.2, 16.4, CFrame.new(0, y + 1.5, -164) * UPRIGHT, Color3.fromRGB(70, 150, 190), Enum.Material.SmoothPlastic) -- Glas bricht mit Future-Licht alles dahinter (sah zersplittert aus)
 	water.Transparency = 0.3
 	local pedestal = box(parent, "Pedestal", Vector3.new(4, 4, 4), CFrame.new(0, y + 2, -164), STONE, Enum.Material.Concrete, true)
 	sign(pedestal, Enum.NormalId.Back, "BREEZEPORT", "Powered by the wind", Color3.fromRGB(30, 40, 50))
@@ -581,7 +581,7 @@ local function millPark(parent: Instance, top: number, rng: Random)
 	box(parent, "ParkPath", Vector3.new(108, 0.1, 4), CFrame.new(0, top + 0.06, -272), Color3.fromRGB(214, 200, 170), Enum.Material.Ground)
 	windmill(parent, CFrame.new(0, top, -272))
 	cyl(parent, "PondRim", 0.5, 24, CFrame.new(-30, top + 0.25, -248) * UPRIGHT, STONE, Enum.Material.Concrete)
-	local pond = cyl(parent, "Pond", 0.2, 22, CFrame.new(-30, top + 0.45, -248) * UPRIGHT, Color3.fromRGB(70, 150, 190), Enum.Material.Glass)
+	local pond = cyl(parent, "Pond", 0.2, 22, CFrame.new(-30, top + 0.45, -248) * UPRIGHT, Color3.fromRGB(70, 150, 190), Enum.Material.SmoothPlastic) -- Glas bricht mit Future-Licht alles dahinter (sah zersplittert aus)
 	pond.Transparency = 0.25
 	for i, c in { Color3.fromRGB(226, 60, 70), Color3.fromRGB(250, 210, 60), Color3.fromRGB(240, 130, 190), Color3.fromRGB(246, 140, 50) } do
 		box(parent, "Tulips", Vector3.new(16, 0.7, 1.8), CFrame.new(30, top + 0.35, -240 - i * 3.2), c, Enum.Material.Grass)

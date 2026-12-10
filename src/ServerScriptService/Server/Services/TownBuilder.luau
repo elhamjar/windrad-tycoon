@@ -619,23 +619,100 @@ end
 local function countryside(parent: Instance, top: number, width: number)
 	local terrain = Workspace.Terrain
 	local span = width + 1200
+	local half = (width + 3000) / 2 -- Rand des Geländes (WorldBuilder.buildTerrain)
 	local rng = Random.new(11)
 	local k = 0
+	-- Alle Gras-Kugeln merken: Bodenhöhe für Bäume wird daraus berechnet (Strahlen treffen frisch
+	-- gefülltes Gelände noch nicht zuverlässig)
+	local balls: { { c: Vector3, r: number } } = {}
+	local function hill(c: Vector3, r: number)
+		terrain:FillBall(c, r, Enum.Material.Grass)
+		table.insert(balls, { c = c, r = r })
+	end
+	local function groundY(x: number, z: number): number
+		local y = top
+		for _, b in balls do
+			local d2 = b.r * b.r - (x - b.c.X) ^ 2 - (z - b.c.Z) ^ 2
+			if d2 > 0 then
+				y = math.max(y, b.c.Y + math.sqrt(d2))
+			end
+		end
+		return y
+	end
+	-- Sanfte Hügelkette: flache Kugelkappe (großer Radius, wenig Höhe) plus kleinere Kuppe obenauf,
+	-- dazwischen niedrige Sättel; statt einzelner steiler Halbkugeln
 	for x = -span / 2 + 120, span / 2 - 120, 230 do
 		local hx = x + rng:NextNumber(-40, 40)
-		local r = rng:NextNumber(100, 130)
 		local hz = -600 + rng:NextNumber(-30, 30)
-		local cy = rng:NextNumber(40, 60) - r -- Kuppe 40–60 über dem Meer
-		terrain:FillBall(Vector3.new(hx, cy, hz), r, Enum.Material.Grass)
-		terrain:FillBall(Vector3.new(hx + 115, -40, -525 + rng:NextNumber(-15, 15)), 55, Enum.Material.Grass)
+		local r1, h1 = rng:NextNumber(200, 240), rng:NextNumber(16, 24)
+		hill(Vector3.new(hx, top + h1 - r1, hz), r1)
+		local r2, h2 = rng:NextNumber(110, 130), h1 + rng:NextNumber(14, 22)
+		hill(Vector3.new(hx, top + h2 - r2, hz), r2)
+		hill(Vector3.new(hx + 115, top + 10 - 170, hz + rng:NextNumber(-20, 20)), 170)
 		if math.abs(hx) < width / 2 + 100 then
 			k += 1
-			local model = TurbineBuilder.build(k, CFrame.new(hx, cy + r - 4, hz), parent)
+			local model = TurbineBuilder.build(k, CFrame.new(hx, top + h2 - 2, hz), parent)
 			CollectionService:RemoveTag(model, "Turbine")
 			model:SetAttribute("SpinSpeed", 1.2 + rng:NextNumber(0, 0.4))
 			CollectionService:AddTag(model, "Spin")
 			model.Name = "OnshoreTurbine"
 		end
+	end
+	-- Felder-Flickenteppich hinter den Hügeln (nur flacher Boden: y-Fenster knapp um die Oberfläche)
+	terrain:SetMaterialColor(Enum.Material.LeafyGrass, Color3.fromRGB(176, 172, 86)) -- reifes Getreide
+	terrain:SetMaterialColor(Enum.Material.Ground, Color3.fromRGB(128, 100, 70)) -- gepflügter Acker
+	terrain:SetMaterialColor(Enum.Material.Rock, Color3.fromRGB(122, 116, 108)) -- warmer Fels statt Blaugrau
+	for fx = -half + 80, half - 200, 150 do
+		for fz = -740, -1000, -100 do
+			local pick = rng:NextInteger(1, 4)
+			if pick < 4 then
+				local x0, z0 = fx + rng:NextNumber(-10, 10), fz + rng:NextNumber(-8, 8)
+				local region = Region3.new(Vector3.new(x0, top - 8, z0 - 84), Vector3.new(x0 + 136, top + 4, z0)):ExpandToGrid(4)
+				terrain:ReplaceMaterial(region, 4, Enum.Material.Grass, if pick == 1 then Enum.Material.Ground else Enum.Material.LeafyGrass)
+			end
+		end
+	end
+	-- Bergkette als Horizont hinten und an beiden Seiten: gestuft (Grasfuß, Fels, Gipfel), Schneekappe auf hohen Gipfeln
+	local function mountain(mx: number, mz: number, peak: number, r: number)
+		-- Kegel aus gestapelten, kleiner werdenden Kugeln (je Lage leicht versetzt = zerklüftet)
+		local layers: { { r: number, p: number, m: Enum.Material } } = {
+			{ r = 1, p = 0.22, m = Enum.Material.Grass }, { r = 0.62, p = 0.42, m = Enum.Material.Rock },
+			{ r = 0.42, p = 0.6, m = Enum.Material.Rock }, { r = 0.28, p = 0.78, m = Enum.Material.Rock },
+			{ r = 0.17, p = 0.92, m = Enum.Material.Rock }, { r = 0.1, p = 1, m = Enum.Material.Rock },
+		}
+		for i, l in layers do
+			local lr, lp = r * l.r, peak * l.p
+			local j = if i > 1 then r * 0.08 else 0
+			terrain:FillBall(Vector3.new(mx + rng:NextNumber(-j, j), top + lp - lr, mz + rng:NextNumber(-j, j) * 0.5), lr, l.m)
+		end
+		if peak > 130 then
+			terrain:FillBall(Vector3.new(mx, top + peak - r * 0.11, mz), r * 0.13, Enum.Material.Snow) -- ragt nur knapp über den Fels
+		end
+	end
+	for mx = -half, half, 200 do
+		mountain(mx + rng:NextNumber(-50, 50), -1120 + rng:NextNumber(-30, 30), rng:NextNumber(120, 200), rng:NextNumber(230, 280))
+	end
+	for _, side in { -1, 1 } do
+		for mz = -960, 100, 176 do -- bis ins Meer: Felskap schließt die Küste seitlich ab
+			mountain(side * (half - 40), mz + rng:NextNumber(-30, 30), rng:NextNumber(80, 140), rng:NextNumber(200, 240))
+		end
+	end
+	-- Wäldchen auf Hügeln und Wiesen (nicht in den Bergen, nicht unter der Stromtrasse, Stadtrand frei)
+	for _ = 1, 45 do -- Haine: je 4–8 Bäume dicht beieinander
+		local cx, cz = rng:NextNumber(-half + 300, half - 300), rng:NextNumber(-960, -500)
+		if math.abs(cx) < 230 and cz > -520 then
+			continue
+		end
+		for _ = 1, rng:NextInteger(4, 8) do
+			local x, z = cx + rng:NextNumber(-22, 22), cz + rng:NextNumber(-22, 22)
+			if math.abs(z + 470) > 14 then
+				tree(parent, x, z, groundY(x, z) - 0.3, rng)
+			end
+		end
+	end
+	for _ = 1, 70 do -- Küstenwiesen neben den Plots (Land-Streifen x > 1024, flach)
+		local x, z = rng:NextNumber(1060, half - 300) * (if rng:NextNumber() < 0.5 then -1 else 1), rng:NextNumber(-420, -40)
+		tree(parent, x, z, top - 0.6, rng)
 	end
 	for i = 0, 14 do
 		local x = -1120 + i * 160

@@ -351,14 +351,15 @@ local function startTreadmills(player: Player)
 		surface.LightInfluence = 1
 		local holder = Instance.new("Frame")
 		holder.BackgroundTransparency = 1
-		holder.Size = UDim2.new(1, 0, 1, SPACING_PX)
+		-- Top-Fläche: GUI-X läuft entlang der Bandlänge (Z), Streifen also senkrecht in der GUI = quer auf dem Band
+		holder.Size = UDim2.new(1, SPACING_PX, 1, 0)
 		holder.Parent = surface
 		for i = 0, math.ceil(belt.Size.Z * PX_PER_STUD / SPACING_PX) do
 			local s = Instance.new("Frame")
 			s.BorderSizePixel = 0
 			s.BackgroundColor3 = Color3.fromRGB(60, 64, 72)
-			s.Size = UDim2.new(1, 0, 0, STRIPE_PX)
-			s.Position = UDim2.fromOffset(0, i * SPACING_PX)
+			s.Size = UDim2.new(0, STRIPE_PX, 1, 0)
+			s.Position = UDim2.fromOffset(i * SPACING_PX, 0)
 			s.Parent = holder
 		end
 		surface.Parent = belt
@@ -382,7 +383,7 @@ local function startTreadmills(player: Player)
 		-- shortcut: Richtung der Top-Fläche auf dem Bildschirm nicht geprüft, falls Streifen falsch laufen: Vorzeichen drehen
 		offset = (offset + speed * PX_PER_STUD * dt) % SPACING_PX
 		for _, holder in stripes do
-			holder.Position = UDim2.fromOffset(0, offset - SPACING_PX)
+			holder.Position = UDim2.fromOffset(offset - SPACING_PX, 0)
 		end
 		local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
 		if not humanoid or humanoid.FloorMaterial ~= Enum.Material.DiamondPlate or humanoid.WalkSpeed <= 0 then

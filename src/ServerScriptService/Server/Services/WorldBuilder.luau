@@ -106,11 +106,18 @@ end
 WorldBuilder.SEABED = -12
 local function buildTerrain(width: number)
 	local terrain = Workspace.Terrain
-	local span = width + 1200
+	-- Welt reicht seitlich 1500 über die Plots hinaus: kein sichtbarer Rand von Land, Meer und Hügeln (TownBuilder)
+	local span = width + 3000
 	terrain:FillBlock(CFrame.new(0, WorldBuilder.SEABED - 2, 600), Vector3.new(span, 4, 1200), Enum.Material.Sand)
 	terrain:FillBlock(CFrame.new(0, WorldBuilder.SEABED / 2, 600), Vector3.new(span, -WorldBuilder.SEABED, 1200), Enum.Material.Water)
 	terrain:FillBlock(CFrame.new(0, -8, 6), Vector3.new(width, 8, 12), Enum.Material.Sand)
-	terrain:FillBlock(CFrame.new(0, -2, -620), Vector3.new(span, 8, 360), Enum.Material.Grass) -- Hinterland; Hügel baut TownBuilder
+	terrain:FillBlock(CFrame.new(0, -2, -770), Vector3.new(span, 8, 660), Enum.Material.Grass) -- Hinterland; Hügel baut TownBuilder
+	-- Land neben dem Land-Teil: reicht 8 studs darunter, Oberkante 0.4 tiefer (keine Lücke, kein Flimmern an der Naht)
+	local edge = math.min(width, 2048) / 2 -- Teile sind höchstens 2048 lang: das Land-Teil endet bei ±1024
+	local sideW = span / 2 - edge + 8
+	for _, side in { -1, 1 } do
+		terrain:FillBlock(CFrame.new(side * (edge - 8 + sideW / 2), -2.2, -220), Vector3.new(sideW, 7.6, 440), Enum.Material.Grass)
+	end
 	terrain:SetMaterialColor(Enum.Material.Grass, Color3.fromRGB(112, 146, 100)) -- wie das Land-Teil, keine sichtbare Naht
 	terrain.WaterColor = Color3.fromRGB(28, 96, 128)
 	terrain.WaterTransparency = 0.3
